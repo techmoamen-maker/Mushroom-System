@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+.firebase/
+.vercel/
+.qoder/
+.opencode/
+.DS_Store
+tsconfig.tsbuildinfo
+vite.*.timestamp-*

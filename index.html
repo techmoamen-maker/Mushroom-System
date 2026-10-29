@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="h-full bg-surface">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mushroom System | نظام مزارع الفطر</title>
+    
+    <!-- Premium High-Luminosity Transparent Vector & Raster Favicons -->
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=11" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="apple-touch-icon" href="/logo.png" />
+    
+    <meta name="theme-color" content="#1d3f28" />
+    
+    <!-- Open Graph Meta Tags (Universal Previews across Facebook, WhatsApp, Telegram, Discord, etc.) -->
+    <meta property="og:title" content="Mushroom System | نظام مزارع الفطر" />
+    <meta property="og:description" content="نظام الإدارة المتكامل والأول لمزارع الفطر: تتبع دورات الإنتاج والنمو بالكامل، مراقبة المعايير والظروف البيئية، تحليل الأرباح والمبيعات، وإدارة المصروفات بدقة واحترافية متناهية." />
+    <meta property="og:image" content="https://mushroom-system-app.vercel.app/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:url" content="https://mushroom-system-app.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ar_EG" />
+    
+    <!-- Twitter Card Meta Tags (Large image preview for Twitter/X, Discord, etc.) -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Mushroom System | نظام مزارع الفطر" />
+    <meta name="twitter:description" content="نظام الإدارة المتكامل والأول لمزارع الفطر: تتبع دورات الإنتاج والنمو بالكامل، مراقبة المعايير والظروف البيئية، تحليل الأرباح والمبيعات، وإدارة المصروفات بدقة واحترافية متناهية." />
+    <meta name="twitter:image" content="https://mushroom-system-app.vercel.app/og-image.png" />
+    
+    <script>
+      (function() {
+        try {
+          var originalFetch = window.fetch;
+          Object.defineProperty(window, 'fetch', {
+            get: function() { return originalFetch; },
+            set: function(val) { originalFetch = val; },
+            configurable: true,
+            enumerable: true
+          });
+        } catch (e) {
+          console.warn("Unable to patch window.fetch:", e);
+        }
+      })();
+    </script>
+  </head>
+  <body class="h-full text-ink antialiased selection:bg-brand-100 selection:text-brand-900">
+    <div id="root" class="h-full"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
