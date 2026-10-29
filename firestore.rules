@@ -1,0 +1,89 @@
+rules_version = '2';
+
+// Mushroom System — Firestore security rules
+//
+// POLICY (PLAN-backend.md §4.5, §8.1):
+//   No client ever reads or writes Firestore directly. Every read and write goes through the API
+//   (Admin SDK, which bypasses these rules), where PIN authentication, server-issued roles,
+//   validation, idempotency, concurrency and audit are enforced. A client SDK session — anonymous
+//   or otherwise — therefore grants nothing.
+//
+//   Each collection is denied explicitly so that a later edit cannot silently re-open one, and the
+//   catch-all at the bottom denies any collection added in the future until it gets its own clause.
+//
+//   There is no per-user isolation by design (PRD R5/R6: one shared farm workspace). Enforcement
+//   lives in the API, never here.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Identity & governance ────────────────────────────────────────────────────────────────
+    // API: PIN + scrypt verification, server-issued role, users.manage. pin_hash never leaves the server.
+    match /users/{docId}             { allow read, write: if false; }
+    match /sessions/{docId}          { allow read, write: if false; }
+    match /auth_attempts/{docId}     { allow read, write: if false; }
+    match /audit_log/{docId}         { allow read, write: if false; }
+    match /settings/{docId}          { allow read, write: if false; }
+    match /meta/{docId}              { allow read, write: if false; }
+    match /idempotency_keys/{docId}  { allow read, write: if false; }
+    match /devices/{docId}           { allow read, write: if false; }
+
+    // ── Farm master data ─────────────────────────────────────────────────────────────────────
+    // API: masterdata.read/write; rent contract writes are role-gated.
+    match /greenhouses/{docId}       { allow read, write: if false; }
+    match /varieties/{docId}         { allow read, write: if false; }
+    match /partners/{docId}          { allow read, write: if false; }
+    match /suppliers/{docId}         { allow read, write: if false; }
+    match /customers/{docId}         { allow read, write: if false; }
+    match /price_list_items/{docId}  { allow read, write: if false; }
+    match /employees/{docId}         { allow read, write: if false; }
+
+    // ── Cycles ───────────────────────────────────────────────────────────────────────────────
+    // API: cycles.*, one active cycle per chamber (R9), closed-cycle immutability (R8),
+    // phase transitions require a logged exception (R10).
+    match /cycles/{docId}                  { allow read, write: if false; }
+    match /chamber_phase_history/{docId}   { allow read, write: if false; }
+    match /operational_logs/{docId}        { allow read, write: if false; }
+
+    // ── Production ───────────────────────────────────────────────────────────────────────────
+    // API: production.create within the 24 h window, grade/weight validation (R13).
+    match /production/{docId}        { allow read, write: if false; }
+    match /waste_logs/{docId}        { allow read, write: if false; }
+
+    // ── Inventory ────────────────────────────────────────────────────────────────────────────
+    // API: issue/receive/adjust; stock sufficiency and safety-stock guards (R12, R14);
+    // qty_on_hand is derived from movements, never stored.
+    match /inventory_items/{docId}      { allow read, write: if false; }
+    match /inventory_movements/{docId}  { allow read, write: if false; }
+
+    // ── Sales ────────────────────────────────────────────────────────────────────────────────
+    // API: credit-limit and return guards; invoice numbers allocated server-side; totals derived.
+    match /invoices/{docId}          { allow read, write: if false; }
+    match /transactions/{docId}      { allow read, write: if false; }
+    match /payments/{docId}          { allow read, write: if false; }
+
+    // ── Finance ──────────────────────────────────────────────────────────────────────────────
+    // API: expense must carry cycle_id (R7), approval limits, cash balance derived (INV-2).
+    match /expenses/{docId}               { allow read, write: if false; }
+    match /petty_cash/{docId}             { allow read, write: if false; }
+    match /petty_cash_transfers/{docId}   { allow read, write: if false; }
+    match /labour_entries/{docId}         { allow read, write: if false; }
+    match /payroll_entries/{docId}        { allow read, write: if false; }
+    match /utility_readings/{docId}       { allow read, write: if false; }
+
+    // ── Assets ───────────────────────────────────────────────────────────────────────────────
+    // API: owner-only writes; depreciation and next-due are derived.
+    match /assets/{docId}            { allow read, write: if false; }
+    match /maintenance_logs/{docId}  { allow read, write: if false; }
+
+    // ── Telemetry ────────────────────────────────────────────────────────────────────────────
+    // API: per-device key on /telemetry/ingest; manual readings flagged is_manual_override (R11).
+    match /sensor_readings/{docId}   { allow read, write: if false; }
+
+    // ── Backstop ─────────────────────────────────────────────────────────────────────────────
+    // Any collection not named above (including future ones) is denied by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

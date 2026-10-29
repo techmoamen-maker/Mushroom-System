@@ -1,0 +1,233 @@
+@import 'tailwindcss';
+
+/* Cairo (self-hosted variable font) — primary UI + Arabic face. */
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/Cairo-Variable.ttf') format('truetype-variations');
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+  Mushroom System — design tokens (Tailwind 4 CSS-first, no tailwind.config.js).
+
+  FE-1 (Arabic RTL) is a document-level property set in index.html (lang="ar" dir="rtl").
+  Components must use logical utilities only: ps-/pe-/ms-/me-/text-start/text-end.
+  Never use ml-/mr-/pl-/pr-/left-/right- for layout — physical directions break RTL
+  (asserted by src/test/ui/rtl-gate.test.ts).
+
+  FE-6: money is an integer number of piastres. Format it with the one helper in
+  src/lib/money.ts (formatEgp); never parseFloat in a component.
+
+  PLAN-frontend.md §2.2 is the contract for every value below.
+*/
+
+@theme {
+  /* Brand */
+  --color-brand-50: #eef7f0;
+  --color-brand-100: #d6ecdc;
+  --color-brand-200: #aed9bb;
+  --color-brand-300: #7fc094;
+  --color-brand-400: #4ea36c;
+  --color-brand-500: #2f8a52;
+  --color-brand-600: #1f6f40;
+  --color-brand-700: #1d3f28;
+  --color-brand-800: #16301f;
+  --color-brand-900: #0f2417;
+
+  --color-gold-400: #e6c65a;
+  --color-gold-500: #c9a227;
+
+  /* Semantic — PLAN §2.2 */
+  --color-success: #16a34a;
+  --color-success-soft: #dcfce7;
+  --color-warning: #f59e0b;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
+  --color-info: #0ea5e9;
+  --color-info-soft: #e0f2fe;
+
+  /* Text + surfaces */
+  --color-ink: #0f2417;
+  --color-ink-2: #3d5a48;
+  --color-ink-3: #64748b;
+  --color-surface: #f4f9f5;
+  --color-surface-2: #ffffff;
+  --color-line: #d6ecdc;
+
+  /*
+    Chamber status — PRD §7.1, named by the code enum (CHAMBER_STATES in
+    src/lib/data/schema/conventions.ts:34-42), not by the old scaffold names.
+    Mapping (PLAN deviation D-3): empty→idle, prep→sanitation,
+    spawn-run→incubation, case→casing, harvest→cropping, pinning→steam_out,
+    rest→maintenance. Hex values are carried over unchanged.
+  */
+  --color-chamber-idle: #94a3b8;
+  --color-chamber-sanitation: #38bdf8;
+  --color-chamber-incubation: #a78bfa;
+  --color-chamber-casing: #f59e0b;
+  --color-chamber-cropping: #22c55e;
+  --color-chamber-steam-out: #fb923c;
+  --color-chamber-maintenance: #64748b;
+
+  /* Harvest grades — PRD §11.1 */
+  --color-grade-a: #16a34a;
+  --color-grade-b: #ca8a04;
+  --color-grade-c: #dc2626;
+
+  /* Chart palette (one library only — PLAN §5) */
+  --color-chart-1: #2f8a52;
+  --color-chart-2: #c9a227;
+  --color-chart-3: #0ea5e9;
+  --color-chart-4: #a855f7;
+  /* Allowed-limits band fill (drawn at 18% alpha) and manual-override marker. */
+  --color-chart-band: #7fc094;
+  --color-chart-manual: #f59e0b;
+
+  /* Type scale — PLAN §2.2. Western digits always (no Arabic-Indic feature). */
+  --font-sans: 'Cairo', 'Noto Sans Arabic', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 2.375rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.75rem;
+
+  /* Radii / elevation */
+  --radius-card: 0.75rem;
+  --radius-field: 0.5rem;
+  --radius-chip: 999px;
+  --shadow-card: 0 1px 2px 0 rgb(15 36 23 / 0.08), 0 1px 3px 0 rgb(15 36 23 / 0.06);
+  --shadow-modal: 0 8px 24px 0 rgb(15 36 23 / 0.16);
+
+  /* Sizes that primitives depend on (touch target, bars) */
+  --size-touch: 44px;
+  --size-key: 56px;
+  --size-bar: 56px;
+  --size-chamber-card: 96px;
+
+  /* Fixed layers: content cap and the floating sync pill / toast stack */
+  --size-content: 1200px;
+  --float-badge-offset: 12px;
+  --float-toast-offset: 56px;
+
+  /* Motion — DEV-4: CSS only, no animation library */
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-spin-slow: spin 1s linear infinite;
+  --animate-sheet-in: sheet-in 180ms ease-out;
+  --animate-toast-in: toast-in 160ms ease-out;
+  --animate-shake: shake 260ms ease-in-out;
+}
+
+@keyframes shimmer {
+  0% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* PLAN §4.1: a wrong PIN shakes the digit row, then keeps the typed digits. */
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-block-size: 100vh;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  /* Bidi: isolate Latin/number runs so mixed Arabic text renders predictably. */
+  bdi {
+    unicode-bidi: isolate;
+  }
+
+  /* FE-9: visible keyboard focus, never on pointer clicks. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+    border-radius: var(--radius-field);
+  }
+
+  /* PLAN §2.4: direction-affine icons flip in RTL; fixed icons never do. */
+  [dir='rtl'] [data-flip='true'] {
+    transform: rotate(180deg);
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    min-block-size: var(--size-touch);
+    font-family: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
