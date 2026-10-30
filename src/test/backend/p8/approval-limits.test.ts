@@ -144,8 +144,12 @@ describe('an approval limit binds the role it names', () => {
     // `owner: null` is the documented unlimited role (PLAN-backend.md:196). Nothing says a
     // PATCH may hand the same status to a role that is supposed to be capped, and this is
     // reachable over HTTP with no repo access at all.
-    // DEFECT: api/routes/finance.ts:54 treats any `null` as unlimited and
-    //   api/routes/admin.ts:189-224 accepts the write. Owner: backend lead.
+    // Guards the fix at api/routes/finance.ts:49: a ceiling that is missing or not a number means
+    //   0 for every role but `owner`, never unlimited, so nulling a capped role over HTTP stops
+    //   spending instead of freeing it — which is what the two assertions below prove.
+    // DEFECT (the half this assertion cannot reach): api/routes/admin.ts:189-215 accepts any object
+    //   at PATCH /settings/approval_limits. `"1000"` still stores, and `typeof rawLimit === 'number'`
+    //   then denies a legitimate approval, so the write remains unvalidated. Owner: backend lead.
     const rev = await readRev(farm.value, 'settings', 'approval_limits')
     const patch = await farm.value.request('PATCH', '/settings/approval_limits', {
       body: { supervisor: null },

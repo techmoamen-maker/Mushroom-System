@@ -14,7 +14,7 @@ import {
 } from '../lib/guards'
 import { asyncRoute } from '../lib/http'
 import { withIdempotency } from '../lib/idempotency'
-import { cycleReadConfig } from '../lib/resources'
+import { cycleReadConfig, MONEY_CAP_PIASTRES, WEIGHT_CAP_G } from '../lib/resources'
 import { crudRouter } from '../lib/crud'
 import {
   CYCLE_PHASES,
@@ -32,13 +32,13 @@ const SETUP_FIELDS: Record<string, FieldSpec> = {
   phase_start_date: { t: 'date', nullable: true },
   active_flush: { t: 'int', min: 1, max: 3, nullable: true },
   compost_supplier_id: { t: 'id', nullable: true },
-  compost_qty_g: { t: 'int', min: 0, nullable: true },
-  compost_dry_weight_g: { t: 'int', min: 1, nullable: true },
+  compost_qty_g: { t: 'int', min: 0, max: WEIGHT_CAP_G, nullable: true },
+  compost_dry_weight_g: { t: 'int', min: 1, max: WEIGHT_CAP_G, nullable: true },
   compost_type: { t: 'enum', values: ['phase2', 'phase3'], nullable: true },
   lot_number: { t: 'text', max: 120, nullable: true },
-  spawn_qty_g: { t: 'int', min: 0, nullable: true },
-  casing_qty_g: { t: 'int', min: 0, nullable: true },
-  initial_investment_piastres: { t: 'int', min: 0, nullable: true },
+  spawn_qty_g: { t: 'int', min: 0, max: WEIGHT_CAP_G, nullable: true },
+  casing_qty_g: { t: 'int', min: 0, max: WEIGHT_CAP_G, nullable: true },
+  initial_investment_piastres: { t: 'int', min: 0, max: MONEY_CAP_PIASTRES, nullable: true },
 }
 
 const CREATE_REQUIRED = ['cycle_number', 'variety_id', 'greenhouse_id', 'start_date', 'setup_mode']

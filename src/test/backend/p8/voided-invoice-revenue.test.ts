@@ -109,16 +109,16 @@ describe('a voided invoice is not revenue', () => {
 
   it('drops the withdrawn line from the cycle P&L', async () => {
     const body = data<PlBody>(await farm.get('/cycles/4/report/pl'))
-    // DEFECT: api/routes/sales.ts:373 sets status 'void' without touching `transactions`, and
-    //   api/lib/aggregate.ts:88-95 filters by cycle_id only. The voided line still reads as
-    //   2 000 000 piastres of sales. Owner: backend lead.
+    // Guards the fix at api/lib/aggregate.ts:77-118: `voidedInvoiceIds` reads the invoice status and
+    //   the cycle totals skip every line of a voided invoice, so a cancelled sale leaves no
+    //   revenue behind.
     expect(body.sales_piastres).toBe(0)
   })
 
   it('moves net profit down by the full withdrawn line value', async () => {
     const body = data<PlBody>(await farm.get('/cycles/4/report/pl'))
-    // DEFECT: same cause — profit keeps counting a sale the owner cancelled.
-    //   Expected 0 − 400 000 = −400 000. Owner: backend lead.
+    // Guards the same join on the profit side: a cancelled sale cannot keep paying for itself, so
+    //   the cycle shows 0 − 400 000 = −400 000.
     expect(body.net_profit_piastres).toBe(-MATERIALS)
   })
 
@@ -126,8 +126,8 @@ describe('a voided invoice is not revenue', () => {
     const body = data<KpiBody>(
       await farm.get('/dashboard/kpis?from=2026-07-01T00:00:00.000Z&to=2026-07-31T23:59:59.000Z'),
     )
-    // DEFECT: api/routes/reports.ts:316-317 reads transactions with a date filter only.
-    //   Owner: backend lead.
+    // Guards the farm-wide surface too: api/routes/reports.ts reads the same void set, so the
+    //   period revenue agrees with the cycle it is made of.
     expect(body.revenue_piastres).toBe(0)
   })
 

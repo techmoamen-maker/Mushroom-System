@@ -15,9 +15,10 @@ import { apportionLargestRemainder } from '../../../../api/lib/money'
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
 
 describe('apportionLargestRemainder — the pool is never overshot', () => {
-  // DEFECT: api/lib/money.ts:53,67,71 — `divRound` (half-up) base shares can sum above the
-  //   pool, making `leftover` negative; `order.slice(0, leftover)` then ADDS piastres instead
-  //   of trimming, so Σ share > pool and `unallocated` goes negative. Owner: backend lead.
+  // Guards the fix in api/lib/money.ts:52-73: base shares are floored (`floorDivide`) and the
+  //   deficit is handed out through `order.slice(0, Math.max(0, leftover))`, so Σ share == pool and
+  //   `unallocated` is 0. A half-up base or an unclamped slice fails here — the overshoot is
+  //   invented piastres.
   it('splits an odd pool between two equal recipients without inventing piastres', () => {
     const { shares, unallocated } = apportionLargestRemainder(100001, [1, 1])
     expect(shares).toEqual([50001, 50000])

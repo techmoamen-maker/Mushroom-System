@@ -69,8 +69,17 @@ const USER_ROLE_VALUES: readonly UserRole[] = [
 ]
 
 /** PLAN-backend.md §8.3: money ≤ 10^10 piastres, weight ≤ 100,000 kg per row. */
-const MONEY_CAP_PIASTRES = 10_000_000_000
-const WEIGHT_CAP_G = 100_000_000
+export const MONEY_CAP_PIASTRES = 10_000_000_000
+export const WEIGHT_CAP_G = 100_000_000
+
+/**
+ * A piastre figure a route derives by multiplying a quantity by a unit cost is still money, so
+ * §8.3 bounds the product too. Compared in BigInt because it crosses 2^53 well before either
+ * factor is out of range, and `divRound` faults past that rather than refusing the write.
+ */
+export function derivedValueExceedsMoneyCap(qtyMilli: number, unitPiastres: number): boolean {
+  return BigInt(qtyMilli) * BigInt(unitPiastres) > BigInt(MONEY_CAP_PIASTRES) * 1000n
+}
 
 export const greenhouseConfig: ResourceConfig = {
   segment: 'greenhouses',
@@ -582,7 +591,7 @@ export const expenseConfig: ResourceConfig = {
     if (!decided) {
       return
     }
-    for (const field of ['amount_piastres', 'cycle_id', 'expense_type', 'allocated_from']) {
+    for (const field of ['status', 'amount_piastres', 'cycle_id', 'expense_type', 'allocated_from']) {
       if (patch[field] !== undefined && patch[field] !== current[field]) {
         throw ApiError.make('ALREADY_DECIDED', { field })
       }

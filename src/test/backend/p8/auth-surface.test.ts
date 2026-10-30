@@ -82,11 +82,8 @@ describe('the login throttle', () => {
   it('tells the client in a header when to come back', async () => {
     const res = await login(farm, throttled, OLD_PIN)
     expect(res.status).toBe(429)
-    // DEFECT: PLAN-backend.md:513 requires a `Retry-After` header on 429. `api/lib/errors.ts` builds
-    //   the body only and nothing in api/** sets the header (`grep -rn "Retry-After" api/` matches
-    //   nothing), so a client must parse an error body to learn it is throttled — and any retry
-    //   layer that honours the standard header cannot see the back-off at all.
-    //   Owner: backend lead.
+    // Guards PLAN-backend.md:513: `RATE_LIMITED` now carries a `Retry-After` header
+    //   (api/lib/http.ts:91-99), so a client can back off from the response alone.
     expect(res.headers.get('retry-after')).not.toBeNull()
   })
 
@@ -154,9 +151,9 @@ describe('every registered device can report', () => {
         )
       }
     }
-    // DEFECT: api/lib/device-auth.ts:51-58 — one 200-row page, `next_cursor` never followed, so the
-    //   two-hundred-and-first registered probe is refused its own valid key.
-    //   Owner: backend lead.
+    // Guards the fix at api/lib/device-auth.ts:51-68: the probe is looked up by `key_hash` with an
+    //   equality filter, so authentication no longer depends on how many devices the farm has. It
+    //   used to scan one 200-row page and refuse the two-hundred-and-first valid key.
     expect(refused).toEqual([])
   })
 
@@ -185,10 +182,9 @@ describe('the ingest lane', () => {
       const res = await farm.request('POST', '/telemetry/ingest', ingest(deviceKey, index + 1))
       statuses.push(res.status)
     }
-    // DEFECT: PLAN-backend.md:512 «/telemetry/ingest 120/min per device» has no call site —
-    //   `enforceRateLimit` is imported by api/routes/auth.ts only, so this unauthenticated route
-    //   accepts every batch. All 121 returned 200: no flood from one probe is bounded.
-    //   Owner: backend lead.
+    // Guards PLAN-backend.md:512 «/telemetry/ingest 120/min per device», now enforced at
+    //   api/routes/telemetry.ts:281. It used to have no call site outside api/routes/auth.ts, so one
+    //   probe could flood the farm.
     expect(statuses.filter((status) => status === 429).length).toBeGreaterThan(0)
   })
 })

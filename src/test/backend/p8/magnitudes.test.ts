@@ -59,8 +59,9 @@ describe('money and weight magnitudes have the documented ceilings', () => {
       body: expenseBody(ONE_PIASTRE_PAST_MONEY_CAP),
       headers: { 'idempotency-key': 'money-cap-1' },
     })
-    // DEFECT: api/lib/resources.ts:549 `amount_piastres: int(1)` has no ceiling, so the
-    //   documented 10^10 cap is unenforced and the write is stored. Owner: backend lead.
+    // Guards the fix at `expenseConfig.amount_piastres` in api/lib/resources.ts — `int(1, MONEY_CAP_PIASTRES)`.
+    //   Same sweep for the other money fields: the payment, petty-cash and labour configs, and the
+    //   `intOrNull` on greenhouse rent.
     expect(res.status).toBe(400)
     expect(errorCode(res)).toBe('VALIDATION_FAILED')
   })
@@ -87,8 +88,8 @@ describe('money and weight magnitudes have the documented ceilings', () => {
       },
       headers: { 'idempotency-key': 'weight-cap-1' },
     })
-    // DEFECT: api/lib/resources.ts:410-411 `gross_weight_g: int(1)` / `net_weight_g: int(0)`
-    //   carry no ceiling. Owner: backend lead.
+    // Guards the fix at `productionConfig.gross_weight_g` / `net_weight_g` in api/lib/resources.ts —
+    //   `int(1, WEIGHT_CAP_G)` and `int(0, WEIGHT_CAP_G)` — and the same on `inventoryItemConfig.qty_g`.
     expect(res.status).toBe(400)
     expect(errorCode(res)).toBe('VALIDATION_FAILED')
   })
@@ -114,9 +115,11 @@ describe('money and weight magnitudes have the documented ceilings', () => {
       return
     }
     const res = await farm.get('/cycles/4/report/pl')
-    // DEFECT: an accepted over-cap amount survives into `pools.maintenance`, and
-    //   `divRound` (api/lib/div-round.ts:7) throws a plain Error past 2^53 — the report route
-    //   answers 500 for a row the API promised to store. Owner: backend lead.
+    // The write above is now refused at the boundary, so this branch is the "nothing to brick" path.
+    //   It stays because a re-introduced uncapped money field takes the 201 branch and fails here:
+    //   `divRound` (api/lib/div-round.ts:8) throws a plain Error past 2^53 and api/lib/http.ts:109
+    //   reports it as 500. The same 500 is still reachable through the surfaces this sweep does not
+    //   walk — pinned red in `magnitudes-outside-the-gate.test.ts`.
     expect(res.status).toBe(200)
     expect(data<Record<string, number>>(res).total_cost_piastres).toBeLessThanOrEqual(
       MONEY_CAP_PIASTRES + 400_000,
@@ -137,8 +140,9 @@ describe('every money and weight field declares a finite ceiling', () => {
         }
       }
     }
-    // DEFECT: PLAN §8.3 caps money at 10^10 piastres; no resource config enforces it.
-    //   Owner: backend lead.
+    // Guards the ceiling sweep over `ResourceConfig.fields`. Its reach is the rule's reach: money
+    //   declared outside that map is unbounded and this assertion cannot see it — the live hole is
+    //   pinned red in `magnitudes-outside-the-gate.test.ts`.
     expect(offenders).toEqual([])
   })
 
@@ -154,8 +158,7 @@ describe('every money and weight field declares a finite ceiling', () => {
         }
       }
     }
-    // DEFECT: PLAN §8.3 caps a row at 100,000 kg; no resource config enforces it.
-    //   Owner: backend lead.
+    // Guards the same sweep on the weight side, with the same blind spot for hand-declared fields.
     expect(offenders).toEqual([])
   })
 })

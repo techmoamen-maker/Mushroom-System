@@ -9,6 +9,7 @@ import { ApiError, sendData } from '../lib/errors'
 import { assertCycleOpen, permissionMiddleware } from '../lib/guards'
 import { asyncRoute } from '../lib/http'
 import { withIdempotency } from '../lib/idempotency'
+import { derivedValueExceedsMoneyCap } from '../lib/resources'
 import { divRound } from '../lib/div-round'
 import { isIsoUtc } from '../lib/validate'
 import type { ListResult } from '../lib/repo/repo'
@@ -27,14 +28,21 @@ const issueSchema = z.object({
   occurred_at: isoOrNow.optional(),
 })
 
-const receiveSchema = z.object({
-  item_id: z.string().min(1),
-  qty_milli: z.number().int().positive(),
-  unit_cost_piastres: z.number().int().nonnegative(),
-  supplier_id: z.string().min(1).optional(),
-  occurred_at: isoOrNow.optional(),
-  ref_doc_id: z.string().min(1).optional(),
-})
+const receiveSchema = z
+  .object({
+    item_id: z.string().min(1),
+    qty_milli: z.number().int().positive(),
+    unit_cost_piastres: z.number().int().nonnegative(),
+    supplier_id: z.string().min(1).optional(),
+    occurred_at: isoOrNow.optional(),
+    ref_doc_id: z.string().min(1).optional(),
+  })
+  // The route derives `value_piastres` from both factors below, so §8.3 bounds the product, not
+  // just the inputs — and past 2^53 the derivation faults as a server error rather than a refusal.
+  .refine((v) => !derivedValueExceedsMoneyCap(v.qty_milli, v.unit_cost_piastres), {
+    message: 'qty_milli × unit_cost_piastres exceeds the money cap',
+    path: ['unit_cost_piastres'],
+  })
 
 const adjustSchema = z.object({
   item_id: z.string().min(1),

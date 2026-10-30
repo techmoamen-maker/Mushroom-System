@@ -5,6 +5,10 @@
 Prompt 5/8 · Testing · Plan mode · read-only: this document is the only artifact — no test file, no
 config edit, no install. Everything below was verified on disk 2026-10-29.
 
+> **Read §0.2 first.** The numbers in this section are the state on 2026-10-29 and the defect rows
+> below it are predictions. The P0/P1 wave that followed fixed most of them and falsified the
+> arithmetic of the flagship ones; §0.2 is the measured diff.
+
 `npm test` → **Test Files 44 passed (44) · Tests 438 passed (438)** · `npm run lint` (`tsc --noEmit`) →
 0 · `npm run build` → exit 0 · `npm run verify-rules` → exit 0. Executed split: **102 `api-node` +
 336 `client-jsdom`**.
@@ -68,6 +72,42 @@ not edit (`api/**`, `src/lib/data/**`, `src/lib/money.ts`, `src/lib/errors.ts`) 
 **PRD/plan value**, go **red and stay red**, and are reported as a blocked gate with file + defect +
 test named. `.skip`/`.todo`/retry-to-green remain banned (§9). Prompt 6/8 executes the build; nothing
 in this document was written as code.
+
+#### 0.2 Superseded on 2026-10-30 — re-verified after the P0/P1 fix wave
+
+Sections 0.1, 1, 3 and 4 above were written on 2026-10-29 against the pre-wave `HEAD`.
+`REVIEW-REPORT.md` (NO-SHIP: 7 P0, 10 P1, 15-step fix list) has since been executed. Everything below
+was re-checked on disk today; the original text is left in place because *what was predicted* is the
+record, and this table is the diff against it.
+
+Gate today: `npm test` → **Test Files 3 failed | 73 passed (76) · Tests 10 failed | 631 passed (641)**
+(split: `api-node` 40 files / 282 tests with all 10 failures, `client-jsdom` 36 files / 359 tests) ·
+`npm run lint` → exit 0 · `npm run verify-rules` → 34 deny-all collections STATIC OK, 33 composite
+indexes, **emulator still UNVERIFIED**. Duration 72.68 s. The 10 failures are the approved expected
+reds; the gate is **BLOCKED by design**, not broken.
+
+| Where | Claim made 2026-10-29 | Status now | Evidence on disk |
+|---|---|---|---|
+| §0.1 row 10 | "not a git repository … no CI runner can attach" | **SUPERSEDED** — it **is** a repo: branch `main`, 5 commits (`5230ad3` … `83f309c`) | `git log`; the §9 CI deferral must be reopened, and pushing stays a separate explicit decision |
+| §0 defect table, apportionment row | `apportionLargestRemainder(100001,[1,1])` → `[50002,50001]` = 100003, `unallocated −2` | **FIXED — and the prediction was wrong twice.** The real answer for that pool is `[50001, 50000]`, Σ = pool, `unallocated 0`; §3's "expected" column (`50001/50001`-then-trim) was also wrong | `api/lib/money.ts:52-73` — `floorDivide` base + `order.slice(0, Math.max(0, leftover))`; pinned by `p8/allocation-conservation.test.ts` |
+| §3 "Cost/kg per grade" row | code gives A 600 / B 400; `/report/pl` 716 vs `/report/performance` 580; **+168256 piastres of phantom cost** | **FIXED — and the route contradiction never existed.** Under pro-rata attribution every grade's rate equals the overall rate (800/800 on that fixture); both endpoints already agreed at 580 on the `p6` fixture | `api/lib/cost-engine.ts:51-65`; `p8/grade-cost-per-kg.test.ts` asserts both surfaces |
+| §1 R1, §3 O-1/O-3/O-4 | three money semantics "no test touches" | **CLOSED** — all three are now pinned and were shown to die on revert | `p8/{allocation-conservation,overhead-approval-status,voided-invoice-revenue}.test.ts` |
+| §1 R4≡R10, §4 INV-4 | `MAX_ATTEMPTS` dead, `OutboxFailed.tsx` untested, retry drops the key | **FIXED** | `src/lib/data/outbox.ts:206`, `src/hooks/runtime.ts:231`, `src/screens/OutboxFailed.tsx` covered by `client/outbox-death.test.ts` + `ui/outbox-failed.test.tsx` |
+| §4 INV-6, §3 O-6 | "money cap 10^10 and weight cap 100000 kg/row are **not implemented**" | **PARTLY FIXED** — every `ResourceConfig` field now carries `MONEY_CAP_PIASTRES`/`WEIGHT_CAP_G` and the source gate passes, but the gate's reach is the rule's reach: the **hand-declared** surfaces are still uncapped | `api/lib/resources.ts:72-73,92,181,201,225,252-255,289,366,414-415,472,525,553,602,623,650,674,701` vs the still-open `api/routes/cycles.ts:35-41` and the `z.number().int()` schemas in `api/routes/{inventory,sales}.ts` — 7 red tests in `p8/magnitudes-outside-the-gate.test.ts`, two of which are **live 500s**, not just missing ceilings |
+| §1 R12, §4 INV-8 | approval limits vanish | **PARTLY** — the read is safe now; the write is still unvalidated | `api/routes/finance.ts:49` denies on missing/non-numeric; `api/routes/admin.ts:189-215` still accepts any object at `PATCH /settings/approval_limits`, so `"1000"` stores and denies a legitimate approval |
+| §1 R15 | device and alert lists read one 200-row page | **FIXED** | `api/lib/device-auth.ts:51-68` (keyed lookup), `api/routes/inventory.ts:319` (`listAll`) |
+| §1 R8 | `manual_override_present` never emitted | **FIXED** | `api/routes/telemetry.ts:543` + the client union `src/hooks/api.ts:67` |
+| §4 INV-9 | three duplications with no guard | (i) per-grade cost and (ii) the two overhead pools are **CLOSED**; (iii) the two *profit* definitions remains a product decision | `p8/{grade-cost-per-kg,overhead-approval-status}.test.ts` |
+| §1 R11 | "Firestore adapter has zero tests" | **PARTLY CLOSED** — the adapter now has its own tests against a fake, but **no route test runs on it**; every p8 route test uses `MemoryRepo` | `p8/{firestore-adapter,fake-firestore,concurrent-writes}.test.ts`; the transaction-ordering claim (P0-1) is proven at the adapter tier only |
+| §1 R13, R18 | mock-vs-route drift, two farms uncrossed | **PARTLY CLOSED** — the p8 tier boots real Express over `scripts/seed.ts`; `src/test/ui/farm.tsx` and the seed are still never compared | `p8/farm-harness.ts:74-76` (the fixture is `runSeed`, not a second hand-written farm) |
+
+**Defects found while verifying, which this plan did not predict** (all red, all owned): expense
+`status` is neither required nor guarded against a client downgrade (P0-6 residue),
+`PATCH /expenses/:id {status:'draft'}` reopens a decided row for re-pricing, `POST /api/expenses`
+without a `status` stores an expense no cost pool can see, and a lost idempotency-key release poisons
+the key for its owner for the full 24 h TTL. See `p8/expense-self-approval.test.ts`,
+`p8/idempotency-key-state.test.ts`.
+
 
 ---
 

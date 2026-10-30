@@ -10,6 +10,7 @@ import { ApiError, sendData } from '../lib/errors'
 import { assertCycleOpen, parseIfMatch, permissionMiddleware } from '../lib/guards'
 import { asyncRoute } from '../lib/http'
 import { withIdempotency } from '../lib/idempotency'
+import { derivedValueExceedsMoneyCap } from '../lib/resources'
 import { isIsoUtc } from '../lib/validate'
 import type { ListResult } from '../lib/repo/repo'
 import { GRADES, type Grade } from '../../src/lib/data/schema/conventions'
@@ -216,6 +217,11 @@ export function salesRoute(ctx: ServerContext): Router {
         }
         if (price === undefined) {
           throw ApiError.make('PRICE_REQUIRED', { field: 'grade', grade: line.grade })
+        }
+        // §8.3 bounds the line's piastre value, not only its factors. The price arrives either from
+        // the client or from the price list, and the product below faults past 2^53 either way.
+        if (derivedValueExceedsMoneyCap(line.qty_milli, price)) {
+          throw ApiError.make('VALIDATION_FAILED', { field: 'qty_milli' })
         }
         resolvedLines.push({ ...line, unit_price_piastres: price })
       }

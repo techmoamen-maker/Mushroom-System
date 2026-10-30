@@ -82,9 +82,9 @@ describe('a collection refresh requested while a full pull is running', () => {
     gate.resolve()
     await Promise.all([full, targeted])
 
-    // DEFECT: src/hooks/runtime.ts:280-282 — `refresh` returns instead of queueing when a pull is
-    //   already running, and `useWrites.ts:106` does not retry, so the row is never pulled.
-    //   Owner: frontend lead (client data layer).
+    // Guards the fix at src/hooks/runtime.ts:287-299: a `refresh` that arrives during a pull queues
+    //   (`deferredFullPull` / `deferredCollections`) and hands the caller a waiter promise instead of
+    //   returning early, so the row lands.
     await expect(readRecord(db, 'payments', '95')).resolves.not.toBeNull()
   })
 })

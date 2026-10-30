@@ -74,10 +74,9 @@ describe('a typed reading is labelled as typed', () => {
 
   it('announces the manual reading instead', async () => {
     const rows = await alerts(farm)
-    // DEFECT: api/routes/telemetry.ts:504-570 builds `/alerts` from automatic readings only and
-    //   has no branch for the override case, so `manual_override_present` — required by
-    //   PLAN-backend.md:875 — is emitted nowhere, and no client type can even receive it
-    //   (src/hooks/api.ts:66). Expected one notice for chamber 1 / air_temp. Owner: backend lead.
+    // Guards the requirement of PLAN-backend.md:875 end to end: api/routes/telemetry.ts:543 emits
+    //   `manual_override_present` for an overridden channel, and the client union
+    //   src/hooks/api.ts:67 can receive it. Removing either half fails here.
     expect(ofType(rows, 'manual_override_present').map((row) => [row.chamber_id, row.metric])).toEqual([
       [CHAMBER, 'air_temp'],
     ])
