@@ -30,9 +30,9 @@ interface PerfBody {
 }
 
 describe('gradeCostPerKgPiastres — a rate in piastres per kilogram', () => {
-  // DEFECT: api/lib/cost-engine.ts:54-63 returns attributed piastres ÷ 1000, not piastres per kg.
-  //   A grade's attributed cost (pool × gradeNet/totalNet) over its own kilograms is 800 pi/kg
-  //   for every grade under pro-rata attribution; the function answers 600 and 400. Owner: backend lead.
+  // Guards the fix at api/lib/cost-engine.ts:51-65: a grade's cost per kg is the overall rate
+  //   (total cost ÷ total net kg), which is what pro-rata attribution makes it. The function used
+  //   to answer attributed piastres ÷ 1000 — 600 and 400 where every grade is 800.
   it('prices grade A per kilogram, not per thousandth of the pool', () => {
     // 1 000 000 piastres over 1 250 kg; A = 750 kg → attributed 600 000 pi ÷ 750 kg.
     expect(gradeCostPerKgPiastres(1000000, 750000, 1250000)).toBe(800)
@@ -86,8 +86,9 @@ describe('the two endpoints agree on one cycle\'s cost per kg', () => {
     const body = data<PlBody>(res)
     const gradeA = body.by_grade.find((row) => row.grade === 'A')
     expect(gradeA?.net_weight_g).toBe(1234567)
-    // DEFECT: same field, same cycle, two numbers — /report/pl answers 400 (attributed piastres
-    //   ÷ 1000) where /report/performance answers 324. Owner: backend lead.
+    // Guards INV-9 across the two report surfaces: `/report/pl` and `/report/performance` answer
+    //   the same cost per kg for the same grade of the same cycle. They disagreed (400 vs 324)
+    //   until the cost-engine fix.
     expect(gradeA?.cost_per_kg_piastres).toBe(324)
   })
 

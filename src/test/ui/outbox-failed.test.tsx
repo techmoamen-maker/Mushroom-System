@@ -179,9 +179,9 @@ describe('the rejected-writes screen', () => {
       await runtime.pump()
     }
     const dead = await runtime.db.outbox.where('state').equals('failed').toArray()
-    // DEFECT: src/lib/data/outbox.ts:126 declares `MAX_ATTEMPTS` and never reads it, so the row
-    //   stays `pending` on attempt 11, 12, 13 … and this screen's query never returns it. The
-    //   failure UI the farmer is promised exists; the path to it does not.
+    // Guards the path, not just the screen: src/lib/data/outbox.ts:206 ends a row at MAX_ATTEMPTS, so
+    //   the write that fails ten times really does arrive here. With `state` left `pending`, this
+    //   screen is unreachable code and the farmer is promised a failure UI that never opens.
     //   Owner: frontend lead (client data layer).
     expect(dead.map((row) => row.doc_id)).toEqual(['e-dead'])
 

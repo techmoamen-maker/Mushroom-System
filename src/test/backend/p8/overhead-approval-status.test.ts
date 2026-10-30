@@ -61,9 +61,9 @@ describe('the overhead pool counts only approved expenses', () => {
   it('keeps a pending expense out of the allocation pool', async () => {
     const res = await farm.get('/reports/overhead-allocation?period=2026-07')
     expect(res.status).toBe(200)
-    // DEFECT: api/routes/reports.ts:240-245 omits the `status` filter, so an unapproved
-    //   expense enters the pool that is then split across chambers. Actual 150000.
-    //   Owner: backend lead.
+    // Guards the fix at api/routes/reports.ts:241-246: the pool query carries
+    //   `{ field: 'status', op: '==', value: 'approved' }`, so an unapproved expense never enters
+    //   the split across chambers.
     expect(data<OverheadBody>(res).pool_piastres).toBe(100000)
   })
 
@@ -72,8 +72,9 @@ describe('the overhead pool counts only approved expenses', () => {
       await farm.get('/reports/overhead-allocation?period=2026-07'),
     )
     const kpis = data<KpiBody>(await farm.get(`/dashboard/kpis?from=${JULY.from}&to=${JULY.to}`))
-    // DEFECT: INV-9 — two definitions of "this month's overhead" on one server.
-    //   Owner: backend lead.
+    // Guards INV-9 on this rule: one definition of "this month's approved overhead" answers both
+    //   the allocation pool and the dashboard KPI. Before the status filter they were two numbers
+    //   on one farm.
     expect(allocation.pool_piastres).toBe(kpis.expenses_piastres)
   })
 

@@ -103,9 +103,8 @@ describe('a permanently failing write dies instead of retrying forever', () => {
     await enqueueExpense()
     await drain(10)
     const current = await row()
-    // DEFECT: src/lib/data/outbox.ts:126 — `MAX_ATTEMPTS` is declared and never read, so the
-    //   retryable branch at :205-215 keeps `state:'pending'`. Attempt 11, 12, 13 … never end.
-    //   Owner: frontend lead (client data layer).
+    // Guards the fix at src/lib/data/outbox.ts:206: `attempts >= MAX_ATTEMPTS` now ends the row, so
+    //   attempt 10 is the last one. `MAX_ATTEMPTS` was declared and never read before it.
     expect(current.state).toBe('failed')
     expect(current.attempts).toBe(10)
   })
@@ -117,8 +116,8 @@ describe('a permanently failing write dies instead of retrying forever', () => {
     expect(sentAtDeath).toBe(10)
     await drain(1)
     // A dead row must not keep the device dialling the same failing request every minute.
-    // DEFECT: same cause — `state` stays 'pending', so `flushOutbox` keeps picking the row up.
-    //   Owner: frontend lead (client data layer).
+    // Guards the same branch from the caller's side: a dead row leaves `flushOutbox`'s pickup set,
+    //   so the farm stops paying for a write that will never succeed.
     expect(client.calls).toBe(sentAtDeath)
   })
 
@@ -126,8 +125,8 @@ describe('a permanently failing write dies instead of retrying forever', () => {
     await enqueueExpense()
     await drain(10)
     const failed = await db.outbox.where('state').equals('failed').toArray()
-    // DEFECT: this query is what `src/screens/OutboxFailed.tsx:63` runs. It is empty forever,
-    //   so INV-4's user-visible half does not exist. Owner: frontend lead.
+    // This query is what `src/screens/OutboxFailed.tsx:63` runs, and INV-4's user-visible half
+    //   depends on it being non-empty: a dead row must reach the farmer's failure screen.
     expect(failed.length).toBe(1)
   })
 })
@@ -184,8 +183,8 @@ describe('a retried row carries the idempotency key it was created with', () => 
     // `src/lib/data/db.ts:26` documents the field as "Persisted so a retry can never create the
     // record twice." `retryFailed` deletes the row and re-submits without the key, so
     // `enqueueWrite` mints a fresh one: a create whose response was lost duplicates the record.
-    // DEFECT: src/hooks/runtime.ts:209-225 drops `row.idempotency_key` on the floor.
-    //   Owner: frontend lead (client data layer).
+    // Guards the fix at src/hooks/runtime.ts:231: the re-enqueue carries `row.idempotency_key`, so a
+    //   retry is the same intent, not a second one.
     expect(after[0]?.idempotency_key).toBe('key-of-the-original-attempt')
     teardownRuntime()
   })

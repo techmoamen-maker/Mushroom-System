@@ -41,6 +41,9 @@ The test failure is not noise: the failing files are the p8 audit oracles and th
 
 ## 2. Verdict
 
+> **Superseded in part by §11.** This section is the review as written before the fix wave. Read §11 for
+> what has since been closed and what is still open; the verdict there is the current one.
+
 **NO-SHIP.**
 
 Seven P0-class defects block release. Four of them (P0-1, P0-4, P0-5, P0-6, P0-7) are **not** covered by any
@@ -257,3 +260,74 @@ there are grep gates for `localStorage`, physical-direction utilities, float mon
 
 After these, re-run `npm test`: the 40 red oracles should turn green (except any product decision in P1-10),
 and the gate becomes a real release gate. Only then is `08-push-release.md` safe to execute.
+
+## 11. Post-wave verification — 2026-10-30, re-measured 2026-10-31
+
+§10 has been executed. This section is the re-measurement, so the review above can be read as a
+prediction and checked against it.
+
+**Method.** For each step I reverted the fix in a scratch copy of the tree and named the test that
+went red. A fix that survives its own revert is a false green and is reported as one. Nothing in
+`api/**` or `src/**` outside `src/test/**` was edited here; §0's "no git repository" is superseded —
+the tree is a repo now, branch `main`, 5 commits (`5230ad3`…`83f309c`).
+
+| §10 step | State today | Proof |
+|---|---|---|
+| 1 Transactions | **Closed at the adapter tier only** | `p8/{concurrent-writes,firestore-adapter}.test.ts` + a fake-firestore contract test reject read-after-write. No **route** test runs on the fake DB (`vitest.config.ts` routes every route test to `MemoryRepo`), so the ordering is still unproven through Express |
+| 2 Expense writes | **Partly closed — 1 red** | server-only `status`/`approved_by`/`approved_at` landed (`api/lib/resources.ts → expenseConfig.derivedExtra` + `validate`, `routes/finance.ts`), and `status` is now the first field in `guardUpdate`'s decided list, so the downgrade-then-re-price hole is closed. Still open: `status` absent from `expenseConfig.required`, so a status-less expense stores and is visible to no cost pool. `p8/expense-self-approval.test.ts` |
+| 3 Sales money | **Closed** | void joins the invoice (`aggregate.ts:77-118`); cumulative return cap over Σ prior returns (`sales.ts:539-555`). Newly pinned beyond the fix: `p8/{void-money-views,cumulative-return-cap}.test.ts` |
+| 4 Allocation | **Closed** | `money.ts:52-73` — floored base + `Math.max(0, leftover)`; `p8/allocation-conservation.test.ts` |
+| 5 Adapter `deleted_at` | **Closed** | applied in `list`/`sum`/`listAll`; parity test at adapter level |
+| 6 Sync | **Closed** | `users`/`devices` removed from `/sync` (`routes/sync.ts:55-58`); `p8/sync-secrets.test.ts` |
+| 7 Indexes | **Manifest closed, coverage NOT done** | the 33 composites are pinned (`p1/rules-indexes.test.ts:23-37`), but that list is hand-written: nothing maps a route's actual `filters` + `sortField` onto the manifest, so a new unindexed query still fails nothing. P1-1's second half was not implemented |
+| 8 Approval limits | **Read closed, write open** | `finance.ts:49` treats missing/non-numeric as 0 for every non-owner. `admin.ts:189-215` still accepts any object at `PATCH /settings/approval_limits`, so `"1000"` stores and then **denies a legitimate approval** |
+| 9 Overhead pool | **Closed** | `reports.ts:241-246` filters `status == 'approved'`; `p8/overhead-approval-status.test.ts` |
+| 10 Inventory | **Closed** | `inventory.ts:71` (`includeDeleted: false`) and `:319` (`listAll`); `p8/inventory-derived.test.ts` |
+| 11 Cycle surface | **Closed** | `greenhouse_id` removed from `PATCH_FIELDS` (`cycles.ts:50-51`), `current_phase` derived, child-record move validated on both ends (`crud.ts:323-325`). 18 pins in `p8/cycle-write-surface.test.ts` |
+| 12 Outbox | **Closed** | `outbox.ts:206` enforces `MAX_ATTEMPTS`; `runtime.ts:231` preserves the key across retry; the failure screen is driven through the runtime |
+| 13 Magnitudes | **Closed (2026-10-31) — was 7 red, 2 of them live 500s** | the `ResourceConfig` sweep had fixed one surface only. The hand-declared ones are now bounded too: `SETUP_FIELDS` in `api/routes/cycles.ts` carries `max: WEIGHT_CAP_G` / `MONEY_CAP_PIASTRES`, and `derivedValueExceedsMoneyCap` (`api/lib/resources.ts`, BigInt) bounds the *product* at `/inventory/receive` and on each invoice line, so a payload whose factors are each inside §8.3 is refused `400` instead of faulting `500` inside `divRound`. `p8/magnitudes-outside-the-gate.test.ts` |
+| 14 Idempotency | **Open — 1 red** | the reservation is its own write (`idempotency.ts:90`) and the release on failure is a second, separate write whose error is swallowed (`:109`). If that release is lost the key survives as `pending` for the full TTL and its owner gets `IDEMPOTENCY_MISMATCH` on a corrected body — a failed attempt still haunts the retry |
+| 15 P&L expenses | **Pool closed; the two profit definitions are still a product decision** | as §4 P1-10 |
+
+**Gate — measured 2026-10-30, after the §13 / §2 fixes re-measured 2026-10-31.** First run:
+`Test Files 3 failed | 73 passed (76)` · `Tests 10 failed | 631 passed (641)`. After the fixes:
+`Test Files 2 failed | 74 passed (76)` · `Tests 2 failed | 639 passed (641)` · 22.47 s. Both remaining
+failures are in `api-node` (`expense-self-approval`, `idempotency-key-state`); `client-jsdom` is green
+throughout. `npm run lint` (`tsc --noEmit`) → exit 0 in both runs.
+`npm run verify-rules` → 34 deny-all collections STATIC OK, 33 composites present, **runtime emulator
+still UNVERIFIED** (no `firebase-tools`, no Java, no `emulators` block). No coverage number exists:
+`@vitest/coverage-v8` is not installed.
+
+**Verdict: NO-SHIP until the last two reds are decided.** The two faults that made the earlier verdict
+decisive on their own are fixed and pinned: the §13 money writes now refuse an over-cap product `400`
+instead of faulting `500` inside `divRound`, and §2's downgrade-and-re-price hole is closed (`status`
+is the first field in `expenseConfig.guardUpdate`'s decided list). What remains is not a bug hunt but
+two product calls, each with a red test encoding the stricter reading:
+
+1. **`expenseConfig.required` omits `status`.** A status-less expense stores and is then invisible to
+   every approval path and cost pool. Refusing it (`400 VALIDATION_FAILED`) or defaulting it server-side
+   to `draft` are both defensible; the test asserts refusal. Backend lead's call.
+2. **Idempotency reservation vs. business write.** The reservation (`idempotency.ts:90`) and the
+   release-on-failure (`:109`) are separate writes, and the release's error is swallowed; a lost
+   release leaves the key `pending` for the full TTL, so the owner's corrected retry gets
+   `IDEMPOTENCY_MISMATCH`. Fixing it means moving the reservation inside the business transaction —
+   a design change, not a one-liner.
+
+Below those two, the review's own gaps stand: §1's route-tier proof (no route test runs on the fake
+Firestore), §7's index-coverage half, §8's unvalidated `PATCH /settings/approval_limits`, §15's two
+profit definitions, and the rules emulator still unrun.
+
+**One flake, unfixed, reported not hidden:** `p8/auth-surface.test.ts` `beforeAll` exceeded Vitest's
+10 s hook timeout once under parallel load. Cause not root-traced — per policy it gets fixed at the
+cause, never by retry or a raised timeout.
+
+**A citation convention, learned the hard way.** The ceiling fix added lines *above* existing code in
+`api/lib/resources.ts` (+9), `api/routes/inventory.ts` (+8) and `api/routes/sales.ts` (+1 before the
+invoice resolver, +6 after it). Every `file:line` reference written before that fix — in test
+comments and in §0–§10 above — now points a few lines off, and the next edit will do it again.
+Treat **symbol names as authoritative** and the numbers as approximate; new tests here cite
+`api/lib/resources.ts → expenseConfig.guardUpdate` rather than a line.
+
+**Still outside this phase:** §8-push-release is not started — pushing and releasing are the user's
+explicit decision, not a continuation of testing.
+

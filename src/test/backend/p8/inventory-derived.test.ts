@@ -107,11 +107,9 @@ describe('a tombstoned movement stops being stock', () => {
   it('drops the cancelled purchase from the on-hand count', async () => {
     await cancelledDelivery('x-cancel', 1000)
     const alert = alertFor(await alertRows(farm), 'x-cancel')
-    // DEFECT: api/routes/inventory.ts:70 `includeDeleted: true` in `loadMovements`, against
-    //   api/lib/aggregate.ts:27 `includeDeleted: false` on the report side. The warehouse still
-    //   counts a delivery that was deleted, so the item is not below safety and never appears in
-    //   the alert list at all. Expected `qty_on_hand: 0`, `reorder_qty: 1000`.
-    //   Owner: backend lead.
+    // Guards the fix at api/routes/inventory.ts:71 (`includeDeleted: false` in `loadMovements`),
+    //   which now matches api/lib/aggregate.ts:35 on the report side. A deleted delivery is not
+    //   stock, so the item is below safety and does appear in the alert list.
     expect(alert).toBeDefined()
     expect(alert?.qty_on_hand).toBe(0)
     expect(alert?.reorder_qty).toBe(1000)
@@ -123,9 +121,9 @@ describe('a tombstoned movement stops being stock', () => {
       body: { item_id: 'x-phantom', cycle_id: '4', qty_milli: 3000 },
       headers: { 'idempotency-key': 'issue-cancelled-delivery' },
     })
-    // DEFECT: same cause — `qtyOnHand` (`inventory.ts:173`) answers from the tombstone, so the
-    //   guard passes and the storekeeper books a 3000-unit, 300000-piastre issue of material that
-    //   is not on the shelf. Expected 409 STOCK_INSUFFICIENT. Owner: backend lead.
+    // Guards the same fix on the write side: `qtyOnHand` no longer answers from the tombstone, so the
+    //   insufficiency check fires instead of booking a 3000-unit, 300000-piastre issue of material
+    //   that is not on the shelf.
     expect(res.status).toBe(409)
     expect(errorCode(res)).toBe('STOCK_INSUFFICIENT')
   })
@@ -145,11 +143,10 @@ describe('a tombstoned movement stops being stock', () => {
       headers: { 'idempotency-key': 'waste-after-voided-delivery' },
     })
     expect(res.status).toBe(201)
-    // DEFECT: `weightedUnitCost` (`inventory.ts:89-100`) averages over the deleted delivery too, so
-    //   1 kg that really cost 1000 EGP is priced at 100.01 EGP and the waste line below it carries
-    //   10 piastres of value instead of 100. The diluted cost then rides into every cycle that
-    //   issues this item. Expected `unit_cost_piastres: 100000`, `value_piastres: 10000`;
-    //   actual 10001 and 1000. Owner: backend lead.
+    // Guards the same exclusion inside `weightedUnitCost` (`inventory.ts:89-100`): 1 kg that really
+    //   cost 1000 EGP is priced at 100000 piastres, not the 10001 the deleted delivery diluted it to,
+    //   and the waste line carries the matching value. The diluted number rode into every cycle that
+    //   issued this item.
     const row = data<Record<string, unknown>>(res)
     expect(row['unit_cost_piastres']).toBe(100000)
     expect(row['value_piastres']).toBe(10000)
@@ -181,9 +178,8 @@ describe('one report and one shelf read the same movements', () => {
     // The report side is right: `listAll` drops the tombstone, so the cycle carries no cost for it.
     expect(body.pools.materials).toBe(0)
     const alert = alertFor(await alertRows(farm), 'x-two')
-    // DEFECT: INV-9 — one soft-deleted row, two answers on one farm. `aggregate.ts:27` ignored it,
-    //   `inventory.ts:70` did not, so the shelf says 3 kg when 4 kg are there. Expected 4000.
-    //   Owner: backend lead.
+    // Guards INV-9 on this field: one soft-deleted row gives one answer on one farm. The shelf reads
+    //   4000 g whether the caller arrives through `aggregate.ts` or `inventory.ts`.
     expect(alert?.qty_on_hand).toBe(4000)
   })
 })
@@ -242,9 +238,9 @@ describe('the alert list covers every item in the farm', () => {
 
   it('alerts on the 201st item that is below its safety stock', async () => {
     const rows = await alertRows(farm)
-    // DEFECT: api/routes/inventory.ts:317-324 reads one `limit: 200` page and ignores
-    //   `next_cursor`, while `aggregate.ts:18-35` pages to exhaustion for the same collection.
-    //   `item-201` is below safety and is not in the answer: 200 rows returned. Owner: backend lead.
+    // Guards the fix at api/routes/inventory.ts:319: `/inventory/alerts` pages with `listAll`, the
+    //   same exhaustion `aggregate.ts` uses. It used to read one `limit: 200` page and ignore
+    //   `next_cursor`, so `item-201` — below safety, invisible — never reached the storekeeper.
     expect(rows.length).toBe(201)
     expect(alertFor(rows, 'item-201')).toBeDefined()
   })
