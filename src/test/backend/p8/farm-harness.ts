@@ -4,6 +4,7 @@ import { createApp } from '../../../../api/index'
 import { createServerContext, type ServerContext } from '../../../../api/lib/context'
 import { generateDeviceKey, hashDeviceKey } from '../../../../api/lib/device-auth'
 import { MemoryRepo } from '../../../../api/lib/repo/memory'
+import type { RepoBackend } from '../../../../api/lib/repo/repo'
 import { runSeed } from '../../../../scripts/seed'
 
 /**
@@ -34,7 +35,7 @@ export interface RequestOptions {
 
 export interface Farm {
   ctx: ServerContext
-  repo: MemoryRepo
+  repo: RepoBackend
   ownerToken: string
   request(method: string, path: string, options?: RequestOptions): Promise<ApiResult>
   get(path: string, token?: string): Promise<ApiResult>
@@ -72,7 +73,15 @@ export async function addUserWithRole(farm: Farm, name: string, role: string, pi
 }
 
 export async function startFarm(): Promise<Farm> {
-  const repo = new MemoryRepo({ now: () => FROZEN_NOW })
+  return startFarmOn(new MemoryRepo({ now: () => FROZEN_NOW }))
+}
+
+/**
+ * The same farm over any `RepoBackend`, so a test can drive the routes through the deployed Firestore
+ * adapter rather than the in-memory double. The seed runs through that backend too — `runSeed` speaks
+ * `RepoBackend` — so the rows arrive with the adapter's own stamps, cursors and conflict rules.
+ */
+export async function startFarmOn(repo: RepoBackend): Promise<Farm> {
   await runSeed(repo, { withDocumentedPins: true })
   const ctx = createServerContext({
     repo,
