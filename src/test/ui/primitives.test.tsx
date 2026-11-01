@@ -121,7 +121,13 @@ describe('DatePicker', () => {
     render(<Harness />)
     const today = isoDateToday()
 
-    expect(screen.getByRole('combobox', { name: COPY.fields.day })).toHaveValue(today.slice(8, 10))
+    // The `<option value>` is the bare number (`DatePicker` builds days with `optionList`, no
+    // padding); only the emitted ISO is zero-padded. Asserting `today.slice(8, 10)` here reads as
+    // "01" on the 1st–9th of a month and passes by luck the rest of the month — this test went red
+    // on 2026-11-01 for exactly that reason, on an unchanged component.
+    expect(screen.getByRole('combobox', { name: COPY.fields.day })).toHaveValue(
+      String(Number(today.slice(8, 10))),
+    )
     expect(screen.getByRole('combobox', { name: COPY.fields.month })).toHaveValue(String(Number(today.slice(5, 7))))
     expect(screen.getByRole('combobox', { name: COPY.fields.year })).toHaveValue(today.slice(0, 4))
 
