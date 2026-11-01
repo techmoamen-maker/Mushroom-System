@@ -345,7 +345,9 @@ explicit decision, not a continuation of testing.
 
 **Tree state.** Work happens on branch `migrate-to-convex`, ahead of `origin/main` (`c5f9ed4`) by the
 commits of this wave — `git log --oneline origin/main..HEAD` is the list, and nothing has been pushed.
-A second, parallel session is migrating the backend to Convex + SQLite; its
+The only commit in that range predating the wave is `36f81f2 chore: add Convex and Playwright
+dependencies` (2026-10-31, `package.json` + lock only). A second, parallel
+session is migrating the backend to Convex + SQLite; its
 files are in the same working tree (`convex/`, `api/lib/repo/sqlite.ts`, `api/lib/repo/index.ts`,
 `api/lib/env.ts`, `.env.example`, `.gitignore`, `package.json`, `package-lock.json`,
 `src/test/backend/p9/repo-parity.test.ts`, the `sqlite.ts` line in `p8/determinism-gate.test.ts`). This
