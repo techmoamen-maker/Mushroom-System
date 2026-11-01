@@ -16,7 +16,7 @@ import { asyncRoute } from './http'
 import { withIdempotency } from './idempotency'
 import { parseListQuery, type FilterSpec } from './pagination'
 import type { Permission } from './permissions'
-import type { Direction } from './repo/repo'
+import type { Direction, TxRepo } from './repo/repo'
 import { isIsoUtc } from './validate'
 import type { CollectionName } from '../../src/lib/data/schema'
 
@@ -283,8 +283,8 @@ export function crudRouter(ctx: ServerContext, config: ResourceConfig): Router {
       ownerGate,
       asyncRoute(async (req, res) => {
         const parsed = parseWriteBody(config, req.body, 'create')
-        const result = await withIdempotency(ctx, req, req.body, async () => {
-          const created = await createRecord(ctx, config, parsed, req)
+        const result = await withIdempotency(ctx, req, req.body, async (tx) => {
+          const created = await createRecord(ctx, config, parsed, req, tx)
           return { status: 201, body: { data: sanitize(created) } }
         })
         if (result.replayed) {
@@ -386,32 +386,28 @@ export async function createRecord(
   config: ResourceConfig,
   data: Record<string, unknown>,
   req: Request,
+  tx: TxRepo,
 ): Promise<Record<string, unknown>> {
   const auth = req.auth as AuthContext
-  return ctx.repo.transaction(async (tx) => {
-    const id =
-      config.numericId === true
-        ? await allocateNumericId(tx, config.collection)
-        : randomUUID()
-    if (config.cycleField !== undefined) {
-      await assertCycleOpen(tx, data[config.cycleField] as string | null | undefined)
-    }
-    if (config.collection === 'cycles' && data['status'] === 'active') {
-      await assertNoActiveCycle(ctx, tx, String(data['greenhouse_id']), id)
-    }
-    const doc = await tx.create(config.collection, { id, data, actor: auth.user.id })
-    await writeAudit(tx, {
-      at: ctx.now().toISOString(),
-      actor: auth.user.id,
-      action: 'create',
-      collection: config.collection,
-      docId: id,
-      changes: diffChanges(null, data),
-      correlationId: req.correlationId,
-      sessionId: auth.session.id,
-    })
-    return withId(doc, id)
+  const id = config.numericId === true ? await allocateNumericId(tx, config.collection) : randomUUID()
+  if (config.cycleField !== undefined) {
+    await assertCycleOpen(tx, data[config.cycleField] as string | null | undefined)
+  }
+  if (config.collection === 'cycles' && data['status'] === 'active') {
+    await assertNoActiveCycle(ctx, tx, String(data['greenhouse_id']), id)
+  }
+  const doc = await tx.create(config.collection, { id, data, actor: auth.user.id })
+  await writeAudit(tx, {
+    at: ctx.now().toISOString(),
+    actor: auth.user.id,
+    action: 'create',
+    collection: config.collection,
+    docId: id,
+    changes: diffChanges(null, data),
+    correlationId: req.correlationId,
+    sessionId: auth.session.id,
   })
+  return withId(doc, id)
 }
 
 export function respondReplay(res: Response, replayed: boolean): void {

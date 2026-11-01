@@ -356,44 +356,41 @@ export function telemetryRoute(ctx: ServerContext): Router {
         throw ApiError.make('VALIDATION_FAILED', { reason: prepared.error })
       }
       const auth = req.auth as AuthContext
-      const result = await withIdempotency(ctx, req, req.body, async () => {
-        const created = await ctx.repo.transaction(async (tx) => {
-          const id = randomUUID()
-          const chamber = await tx.get('greenhouses', parsed.data.chamber_id)
-          if (chamber === null) {
-            throw ApiError.make('NOT_FOUND', { field: 'chamber_id' })
-          }
-          const cycleId =
-            parsed.data.cycle_id ?? (await activeCycleForChamber(ctx, parsed.data.chamber_id))
-          const data = {
-            chamber_id: parsed.data.chamber_id,
-            cycle_id: cycleId,
-            metric: prepared.metric,
-            depth_cm: prepared.depth_cm,
-            value_milli: prepared.value_milli,
-            unit: prepared.unit,
-            source: 'manual',
-            is_manual_override: true,
-            device_id: null,
-            recorded_at: prepared.recorded_at,
-            received_at: ctx.now().toISOString(),
-            quality: prepared.quality,
-            ingest_batch_id: randomUUID(),
-          }
-          const doc = await tx.create('sensor_readings', { id, data, actor: auth.user.id })
-          await writeAudit(tx, {
-            at: ctx.now().toISOString(),
-            actor: auth.user.id,
-            action: 'create',
-            collection: 'sensor_readings',
-            docId: id,
-            changes: diffChanges(null, data),
-            correlationId: req.correlationId,
-            sessionId: auth.session.id,
-          })
-          return { ...doc, id }
+      const result = await withIdempotency(ctx, req, req.body, async (tx) => {
+        const id = randomUUID()
+        const chamber = await tx.get('greenhouses', parsed.data.chamber_id)
+        if (chamber === null) {
+          throw ApiError.make('NOT_FOUND', { field: 'chamber_id' })
+        }
+        const cycleId =
+          parsed.data.cycle_id ?? (await activeCycleForChamber(ctx, parsed.data.chamber_id))
+        const reading = {
+          chamber_id: parsed.data.chamber_id,
+          cycle_id: cycleId,
+          metric: prepared.metric,
+          depth_cm: prepared.depth_cm,
+          value_milli: prepared.value_milli,
+          unit: prepared.unit,
+          source: 'manual',
+          is_manual_override: true,
+          device_id: null,
+          recorded_at: prepared.recorded_at,
+          received_at: ctx.now().toISOString(),
+          quality: prepared.quality,
+          ingest_batch_id: randomUUID(),
+        }
+        const doc = await tx.create('sensor_readings', { id, data: reading, actor: auth.user.id })
+        await writeAudit(tx, {
+          at: ctx.now().toISOString(),
+          actor: auth.user.id,
+          action: 'create',
+          collection: 'sensor_readings',
+          docId: id,
+          changes: diffChanges(null, reading),
+          correlationId: req.correlationId,
+          sessionId: auth.session.id,
         })
-        return { status: 201, body: { data: created } }
+        return { status: 201, body: { data: { ...doc, id } } }
       })
       if (result.replayed) {
         res.setHeader('Idempotent-Replay', 'true')

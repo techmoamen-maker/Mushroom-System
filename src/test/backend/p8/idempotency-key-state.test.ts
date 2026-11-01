@@ -16,8 +16,9 @@ import {
  *
  * `concurrent-writes.test.ts` covers two of the four reachable states: `done` (replay) and "the
  * key is gone". It never mentions `pending`, and its `Promise.all` case is a sequential replay — the
- * file itself says the handlers never interleave. So the `pending` branch at `:70-74` had no test
- * that could fail, and deleting it left the whole `api-node` suite green.
+ * file itself says the handlers never interleave. So the `pending` branch of `verdict`
+ * (`api/lib/idempotency.ts:71-76`) had no test that could fail, and deleting it left the whole
+ * `api-node` suite green.
  *
  * The doc id is `sha256(key)` and the collision guard is `sha256(canonical(body))`. Both are
  * re-derived below rather than imported, because `keyId`/`requestHash` are module-private. If the
@@ -25,7 +26,7 @@ import {
  * as `IDEMPOTENCY_MISMATCH` — they cannot pass by accident.
  */
 
-/** Mirrors `stableStringify` at `api/lib/idempotency.ts:22-34`. */
+/** Mirrors `stableStringify` at `api/lib/idempotency.ts:30-42`. */
 function canonical(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value) ?? 'null'
@@ -85,7 +86,12 @@ async function keyDoc(farm: Farm, key: string): Promise<Record<string, unknown> 
   return farm.repo.get('idempotency_keys', keyIdOf(key))
 }
 
-/** The exact row shape `withIdempotency` writes at reservation time (`pendingData`, `:126-143`). */
+/**
+ * The row shape the build before this one wrote when it reserved a key. Nothing writes it any more —
+ * the key document is now created `done`, inside the business transaction — but rows like this are
+ * already in deployed collections and live until their `expires_at`, so the read side still has to
+ * answer them. Hence seeded by hand, and hence two tests below.
+ */
 async function seedPendingKey(farm: Farm, key: string, body: unknown): Promise<void> {
   await addRow(farm, 'idempotency_keys', keyIdOf(key), {
     key,
@@ -139,9 +145,10 @@ describe('a key reserved by a request that is still in flight', () => {
   })
 
   it('does not answer the replay with the empty response the pending row carries', async () => {
-    // A pending row has `response_status: null`, and `:76-79` falls back to `200` when it is read
-    // as a finished response. Deleting the pending branch turns this into a silent `200` with a
-    // `null` body — the client believes the sale was recorded. That is what this test exists for.
+    // A pending row has `response_status: null`, and the replay arm of `verdict`
+    // (`api/lib/idempotency.ts:77-81`) falls back to `200` when it is read as a finished response.
+    // Deleting the pending branch turns this into a silent `200` with a `null` body — the client
+    // believes the sale was recorded. That is what this test exists for.
     const body = invoiceBody('4', 'رد فارغ')
     await seedPendingKey(farm, 'empty-replay-key', body)
     const replay = await postInvoice(farm, 'empty-replay-key', body)
@@ -180,10 +187,11 @@ describe('a key whose request failed', () => {
     await farm.close()
   })
 
-  it('releases the key when the business write fails, so a corrected retry can land', async () => {
-    // `assertCycleOpen` throws at `api/routes/sales.ts:294`, i.e. *after* the reservation at
-    // `api/lib/idempotency.ts:90` has committed. This is the same `hardDelete`-on-failure path
-    // concurrent-writes probes with a non-existent cycle; here it also pins the rollback.
+  it('leaves no key behind when the business write fails, so a corrected retry can land', async () => {
+    // `assertCycleOpen` throws at `api/lib/guards.ts:67`, reached from the invoice line loop at
+    // `api/routes/sales.ts:302`. That is inside the one transaction `withIdempotency` opens, so the
+    // key write rolls back with the sale and there is nothing to release. `concurrent-writes.test.ts:133`
+    // probes the same shape with a non-existent cycle; this pins the closed-cycle branch and the retry.
     const broken = invoiceBody('9', 'دورة مقفولة')
     const attempt = await postInvoice(farm, 'retry-key', broken)
     expect(attempt.status).toBe(409)
@@ -217,7 +225,7 @@ describe('a key whose request failed', () => {
   })
 })
 
-describe('a key left reserved by a failure whose release was lost', () => {
+describe('a key whose first attempt failed with a storage layer that cannot delete', () => {
   let farm: Farm
 
   beforeEach(async () => {
@@ -246,21 +254,24 @@ describe('a key left reserved by a failure whose release was lost', () => {
     await farm.close()
   })
 
-  // DEFECT: api/lib/idempotency.ts:90-116 — the reservation is committed as its own write (the
-  // `idempotency_keys` create at :90) and the release on failure is a *second, separate* write
-  // (`hardDelete` at :109) whose error is swallowed by `.catch(() => undefined)`. If that release
-  // write is lost — the adapter rejects it, or the request dies after the reserve commits — the key
-  // row survives as `pending` for the full 24 h TTL and its owner can never use the key again: the
-  // corrected retry is refused as IDEMPOTENCY_MISMATCH, the original body as CONFLICT_VERSION.
-  // INV-4 and REVIEW-REPORT §10 item 14 (P1-9) require the opposite: a failed attempt must not lock
-  // a key against its owner. Fix: write the key document inside the business transaction, so the
-  // reservation and the sale commit or roll back together and there is no release write to lose.
-  // This stays red until then. Owner: backend lead.
+  // This is the case the two-write design could not survive. `withIdempotency` used to commit the
+  // reservation as its own write and release it with a *second, separate* `hardDelete` whose error
+  // was swallowed by `.catch(() => undefined)`. Losing that release — the adapter rejecting it, the
+  // process dying in between — left the row `pending` for the full 24 h TTL, so the corrected retry
+  // below was refused as IDEMPOTENCY_MISMATCH and the original body as CONFLICT_VERSION. INV-4 and
+  // REVIEW-REPORT §10 item 14 (P1-9) require the opposite: a failed attempt must not spend a key.
   //
-  // The fault below is injected at the storage boundary — the only way to make "the release write
-  // did not land" deterministic from a test. It asserts observable behaviour only (the retry's
-  // status, its error code and the invoice count), never which functions ran.
-  it('still lets the owner retry under the same key when the release write is lost', async () => {
+  // FIXED 2026-11-01: the key document is written inside the business transaction (opened at
+  // `api/lib/idempotency.ts:126`, written at :147), so the reservation and the sale commit or roll
+  // back together and there is no release write left to lose. This test was the red one that pinned
+  // the defect; it went green with the fix.
+  //
+  // The fault below stays injected at the storage boundary. Nothing on this path deletes a key any
+  // more, and the `keyDoc` assertion is only satisfiable by a rollback — so if a delete-based
+  // release is ever reintroduced and loses its write the way it used to, this test goes red instead
+  // of hiding it. It asserts observable state only (the key row, the retry's status and error code,
+  // the invoice count), never which functions ran.
+  it('lets the owner retry under the same key when the write fails and deletes are broken', async () => {
     const key = 'lost-release-key'
     // The repo instance belongs to this test's farm alone (see `beforeEach`), so the injected fault
     // cannot escape into a neighbouring test even if the request below throws.
@@ -272,11 +283,11 @@ describe('a key left reserved by a failure whose release was lost', () => {
     farm.repo.hardDelete = original
 
     // Proven state, asserted first so a red run below means "locked out" and not "never tried":
-    // the attempt really failed, and failed inside the create — not on a 400 from schema
-    // validation, which would happen before the reservation at all.
+    // the attempt really failed, inside the create rather than on a 400 from schema validation, and
+    // it left the key free — no row at all, not a `pending` one.
     expect(attempt.status).toBe(409)
     expect(errorCode(attempt)).toBe('CYCLE_CLOSED')
-    expect(await keyDoc(farm, key)).not.toBeNull()
+    expect(await keyDoc(farm, key)).toBeNull()
 
     const retry = await postInvoice(farm, key, invoiceBody('4', 'بعد التصحيح'))
 

@@ -35,27 +35,24 @@ export function productionRoute(ctx: ServerContext): Router {
       })
       const auth = req.auth as AuthContext
 
-      const result = await withIdempotency(ctx, req, req.body, async () => {
-        const created = await ctx.repo.transaction(async (tx) => {
-          const out: Array<Record<string, unknown>> = []
-          for (const row of rows) {
-            await assertCycleOpen(tx, row['cycle_id'] as string)
-            const id = randomUUID()
-            const doc = await tx.create('production', { id, data: row, actor: auth.user.id })
-            await writeAudit(tx, {
-              at: ctx.now().toISOString(),
-              actor: auth.user.id,
-              action: 'create',
-              collection: 'production',
-              docId: id,
-              changes: diffChanges(null, row),
-              correlationId: req.correlationId,
-              sessionId: auth.session.id,
-            })
-            out.push({ ...doc, id })
-          }
-          return out
-        })
+      const result = await withIdempotency(ctx, req, req.body, async (tx) => {
+        const created: Array<Record<string, unknown>> = []
+        for (const row of rows) {
+          await assertCycleOpen(tx, row['cycle_id'] as string)
+          const id = randomUUID()
+          const doc = await tx.create('production', { id, data: row, actor: auth.user.id })
+          await writeAudit(tx, {
+            at: ctx.now().toISOString(),
+            actor: auth.user.id,
+            action: 'create',
+            collection: 'production',
+            docId: id,
+            changes: diffChanges(null, row),
+            correlationId: req.correlationId,
+            sessionId: auth.session.id,
+          })
+          created.push({ ...doc, id })
+        }
         return { status: 201, body: { data: created } }
       })
 

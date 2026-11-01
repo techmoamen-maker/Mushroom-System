@@ -120,72 +120,69 @@ export function cyclesRoute(ctx: ServerContext): Router {
         'create',
       )
       const auth = req.auth as AuthContext
-      const result = await withIdempotency(ctx, req, req.body, async () => {
-        const created = await ctx.repo.transaction(async (tx) => {
-          const greenhouse = await tx.get('greenhouses', String(parsed['greenhouse_id']))
-          if (greenhouse === null) {
-            throw ApiError.make('NOT_FOUND', { field: 'greenhouse_id' })
-          }
-          const variety = await tx.get('varieties', String(parsed['variety_id']))
-          if (variety === null) {
-            throw ApiError.make('NOT_FOUND', { field: 'variety_id' })
-          }
-          const id = await allocateNumericId(tx, 'cycles')
-          await assertNoActiveCycle(ctx, tx, String(parsed['greenhouse_id']), id)
+      const result = await withIdempotency(ctx, req, req.body, async (tx) => {
+        const greenhouse = await tx.get('greenhouses', String(parsed['greenhouse_id']))
+        if (greenhouse === null) {
+          throw ApiError.make('NOT_FOUND', { field: 'greenhouse_id' })
+        }
+        const variety = await tx.get('varieties', String(parsed['variety_id']))
+        if (variety === null) {
+          throw ApiError.make('NOT_FOUND', { field: 'variety_id' })
+        }
+        const id = await allocateNumericId(tx, 'cycles')
+        await assertNoActiveCycle(ctx, tx, String(parsed['greenhouse_id']), id)
 
-          const year = String(parsed['start_date']).slice(0, 4)
-          const counterKey = `cycle_seq_${String(parsed['greenhouse_id'])}_${year}`
-          const meta = await tx.get('meta', 'counters')
-          const counters =
-            meta === null ? {} : ((meta['counters'] as Record<string, number> | undefined) ?? {})
-          const seq = (counters[counterKey] ?? 0) + 1
-          const nextCounters = { ...counters, [counterKey]: seq }
-          if (meta === null) {
-            await tx.create('meta', { id: 'counters', data: { counters: nextCounters }, actor: 'system' })
-          } else {
-            await tx.update('meta', 'counters', { counters: nextCounters }, meta['rev'] as number, 'system')
-          }
-          const batchId = `${String(greenhouse['code'])}-B${year}-${String(seq).padStart(2, '0')}`
+        const year = String(parsed['start_date']).slice(0, 4)
+        const counterKey = `cycle_seq_${String(parsed['greenhouse_id'])}_${year}`
+        const meta = await tx.get('meta', 'counters')
+        const counters =
+          meta === null ? {} : ((meta['counters'] as Record<string, number> | undefined) ?? {})
+        const seq = (counters[counterKey] ?? 0) + 1
+        const nextCounters = { ...counters, [counterKey]: seq }
+        if (meta === null) {
+          await tx.create('meta', { id: 'counters', data: { counters: nextCounters }, actor: 'system' })
+        } else {
+          await tx.update('meta', 'counters', { counters: nextCounters }, meta['rev'] as number, 'system')
+        }
+        const batchId = `${String(greenhouse['code'])}-B${year}-${String(seq).padStart(2, '0')}`
 
-          const now = ctx.now().toISOString()
-          const data: Record<string, unknown> = {
-            ...parsed,
-            batch_id: batchId,
-            status: 'active',
-            current_phase: parsed['current_phase'] ?? 'incubation',
-            phase_start_date: parsed['phase_start_date'] ?? parsed['start_date'],
-            active_flush: parsed['active_flush'] ?? 1,
-            closed_at: null,
-            closed_by: null,
-            close_note: null,
-            amended_after_close: false,
-          }
-          const doc = await tx.create('cycles', { id, data, actor: auth.user.id })
-          await tx.append('chamber_phase_history', {
-            actor: auth.user.id,
-            data: {
-              chamber_id: String(parsed['greenhouse_id']),
-              cycle_id: id,
-              from_phase: null,
-              to_phase: data['current_phase'],
-              effective_at: now,
-              is_manual_override: false,
-              reason: null,
-            },
-          })
-          await writeAudit(tx, {
-            at: now,
-            actor: auth.user.id,
-            action: 'create',
-            collection: 'cycles',
-            docId: id,
-            changes: diffChanges(null, data),
-            correlationId: req.correlationId,
-            sessionId: auth.session.id,
-          })
-          return { ...doc, id }
+        const now = ctx.now().toISOString()
+        const data: Record<string, unknown> = {
+          ...parsed,
+          batch_id: batchId,
+          status: 'active',
+          current_phase: parsed['current_phase'] ?? 'incubation',
+          phase_start_date: parsed['phase_start_date'] ?? parsed['start_date'],
+          active_flush: parsed['active_flush'] ?? 1,
+          closed_at: null,
+          closed_by: null,
+          close_note: null,
+          amended_after_close: false,
+        }
+        const doc = await tx.create('cycles', { id, data, actor: auth.user.id })
+        await tx.append('chamber_phase_history', {
+          actor: auth.user.id,
+          data: {
+            chamber_id: String(parsed['greenhouse_id']),
+            cycle_id: id,
+            from_phase: null,
+            to_phase: data['current_phase'],
+            effective_at: now,
+            is_manual_override: false,
+            reason: null,
+          },
         })
-        return { status: 201, body: { data: created } }
+        await writeAudit(tx, {
+          at: now,
+          actor: auth.user.id,
+          action: 'create',
+          collection: 'cycles',
+          docId: id,
+          changes: diffChanges(null, data),
+          correlationId: req.correlationId,
+          sessionId: auth.session.id,
+        })
+        return { status: 201, body: { data: { ...doc, id } } }
       })
       if (result.replayed) {
         res.setHeader('Idempotent-Replay', 'true')
