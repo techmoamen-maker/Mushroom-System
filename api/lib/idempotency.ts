@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Request } from 'express'
 import type { ServerContext } from './context'
-import { ApiError, isApiError } from './errors'
+import { ApiError } from './errors'
+import type { TxRepo } from './repo/repo'
 
 const TTL_MS = 24 * 60 * 60 * 1000
 
@@ -10,6 +11,13 @@ export interface IdempotentResult {
   status: number
   body: unknown
 }
+
+/**
+ * The business write. It runs inside the transaction that also records the key, so it must write
+ * through `tx` and must not open a transaction of its own — anything committed outside `tx` is not
+ * part of the same commit, which is the whole point.
+ */
+export type IdempotentWrite = (tx: TxRepo) => Promise<{ status: number; body: unknown }>
 
 function keyId(key: string): string {
   return createHash('sha256').update(key).digest('hex')
@@ -41,17 +49,66 @@ export function requireIdempotencyKey(req: Request): string {
   return header.trim()
 }
 
+/** What a stored key document says about this request, or that the key is free. */
+type Verdict =
+  | { kind: 'free'; doc: Record<string, unknown> | null }
+  | { kind: 'replay'; status: number; body: unknown }
+  | { kind: 'mismatch' }
+  | { kind: 'in-flight' }
+
+function verdict(doc: Record<string, unknown> | null, hash: string, now: Date): Verdict {
+  if (doc === null) {
+    return { kind: 'free', doc: null }
+  }
+  const storedExpiry = Date.parse(String(doc['expires_at'] ?? ''))
+  if (!Number.isFinite(storedExpiry) || storedExpiry <= now.getTime()) {
+    // Past the TTL the row is nobody's reservation any more; this request reuses the id.
+    return { kind: 'free', doc }
+  }
+  if (doc['request_hash'] !== hash) {
+    return { kind: 'mismatch' }
+  }
+  if (doc['status'] === 'pending') {
+    // A reservation that never got an answer, left by the build that used to write the key before
+    // running the business call. Its owner must not be locked out for the rest of the TTL, but a
+    // replay of it must not be answered with its empty body either.
+    return { kind: 'in-flight' }
+  }
+  return {
+    kind: 'replay',
+    status: (doc['response_status'] as number | null) ?? 200,
+    body: doc['response_body'],
+  }
+}
+
+function answer(finished: Exclude<Verdict, { kind: 'free' }>): IdempotentResult {
+  if (finished.kind === 'replay') {
+    return { replayed: true, status: finished.status, body: finished.body }
+  }
+  if (finished.kind === 'mismatch') {
+    throw ApiError.make('IDEMPOTENCY_MISMATCH')
+  }
+  throw ApiError.make('CONFLICT_VERSION', { field: 'Idempotency-Key' })
+}
+
 /**
- * Reserves the key *before* the business write, so a second request carrying the same
- * key cannot start its own create while the first is still running (the unique key
- * document aborts it). Then runs `create` and stores the response. Same key + same
- * body replays; same key + different body is IDEMPOTENCY_MISMATCH. TTL 24 h.
+ * Reserves the key *in the same transaction as the business write*, then stores the response.
+ *
+ * The reservation used to be its own commit before `create`, and releasing it after a failure was a
+ * second commit whose error was swallowed. Losing that release — the adapter rejecting it, the
+ * process dying in between — left the row `pending` for the whole 24 h TTL and locked its owner out:
+ * the corrected retry was refused as `IDEMPOTENCY_MISMATCH`, the original body as `CONFLICT_VERSION`.
+ * INV-4 and REVIEW-REPORT §10 item 14 (P1-9) require the opposite: a failed attempt must not spend a
+ * key. One commit gives exactly that — a rolled back attempt leaves the row as it found it, and there
+ * is no release write left to lose.
+ *
+ * Same key + same body replays; same key + different body is `IDEMPOTENCY_MISMATCH`. TTL 24 h.
  */
 export async function withIdempotency(
   ctx: ServerContext,
   req: Request,
   body: unknown,
-  create: () => Promise<{ status: number; body: unknown }>,
+  create: IdempotentWrite,
 ): Promise<IdempotentResult> {
   const key = requireIdempotencyKey(req)
   const id = keyId(key)
@@ -59,85 +116,38 @@ export async function withIdempotency(
   const now = ctx.now()
   const expiresAt = new Date(now.getTime() + TTL_MS).toISOString()
 
-  let reserved: Record<string, unknown>
-  const existing = await ctx.repo.get('idempotency_keys', id)
-  if (existing !== null) {
-    const storedExpiry = Date.parse(String(existing['expires_at'] ?? ''))
-    if (Number.isFinite(storedExpiry) && storedExpiry > now.getTime()) {
-      if (existing['request_hash'] !== hash) {
-        throw ApiError.make('IDEMPOTENCY_MISMATCH')
-      }
-      if (existing['status'] === 'pending') {
-        // The first request owns the key until it answers; a replay that arrives mid-flight
-        // is a version conflict, never a second business write.
-        throw ApiError.make('CONFLICT_VERSION', { field: 'Idempotency-Key' })
-      }
-      return {
-        replayed: true,
-        status: (existing['response_status'] as number | null) ?? 200,
-        body: existing['response_body'],
-      }
-    }
-    reserved = await ctx.repo.update(
-      'idempotency_keys',
-      id,
-      pendingData(key, hash, req, now, expiresAt),
-      existing['rev'] as number,
-      'system',
-    )
-  } else {
-    try {
-      reserved = await ctx.repo.create('idempotency_keys', {
-        id,
-        data: pendingData(key, hash, req, now, expiresAt),
-        actor: 'system',
-      })
-    } catch (err) {
-      if (isApiError(err) && err.code === 'CONFLICT_VERSION') {
-        throw ApiError.make('CONFLICT_VERSION', { field: 'Idempotency-Key' })
-      }
-      throw err
-    }
+  // Read before the transaction opens: a replay must not run the business write to find the stored
+  // answer, and must not take a transaction slot just to be refused.
+  const stored = verdict(await ctx.repo.get('idempotency_keys', id), hash, now)
+  if (stored.kind !== 'free') {
+    return answer(stored)
   }
 
-  let result: { status: number; body: unknown }
-  try {
-    result = await create()
-  } catch (err) {
-    // A failed attempt must not haunt the retry: release the reservation so the same key
-    // can be used again (INV-4).
-    await ctx.repo.hardDelete('idempotency_keys', id).catch(() => undefined)
-    throw err
-  }
-  await ctx.repo.update(
-    'idempotency_keys',
-    id,
-    {
+  return ctx.repo.transaction(async (tx) => {
+    // Reading the row *inside* the transaction is what makes the reservation safe: Firestore puts
+    // that read in the transaction's read set, so a second request racing on the same key is aborted
+    // and re-run when this one commits. On the re-run it reads the finished row and replays it,
+    // instead of writing a second document.
+    const current = verdict(await tx.get('idempotency_keys', id), hash, now)
+    if (current.kind !== 'free') {
+      return answer(current)
+    }
+    const result = await create(tx)
+    const record: Record<string, unknown> = {
+      key,
+      request_hash: hash,
       status: 'done',
       response_status: result.status,
       response_body: result.body,
-    },
-    reserved['rev'] as number,
-    'system',
-  )
-  return { replayed: false, status: result.status, body: result.body }
-}
-
-function pendingData(
-  key: string,
-  hash: string,
-  req: Request,
-  now: Date,
-  expiresAt: string,
-): Record<string, unknown> {
-  return {
-    key,
-    request_hash: hash,
-    status: 'pending',
-    response_status: null,
-    response_body: null,
-    correlation_id: req.correlationId,
-    created_at: now.toISOString(),
-    expires_at: expiresAt,
-  }
+      correlation_id: req.correlationId,
+      created_at: now.toISOString(),
+      expires_at: expiresAt,
+    }
+    if (current.doc === null) {
+      await tx.create('idempotency_keys', { id, data: record, actor: 'system' })
+    } else {
+      await tx.update('idempotency_keys', id, record, current.doc['rev'] as number, 'system')
+    }
+    return { replayed: false, status: result.status, body: result.body }
+  })
 }

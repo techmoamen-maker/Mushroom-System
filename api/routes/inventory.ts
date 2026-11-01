@@ -137,31 +137,33 @@ async function createMovement(
   action: 'issue_stock' | 'create',
 ): Promise<Record<string, unknown>> {
   const auth = req.auth as AuthContext
-  const result = await withIdempotency(ctx, req, req.body, async () => {
-    const created = await ctx.repo.transaction(async (tx) => {
-      if (input.cycle_id !== null && input.cycle_id !== undefined) {
-        await assertCycleOpen(tx, input.cycle_id)
-      }
-      const id = randomUUID()
-      const data: Record<string, unknown> = { ...input }
-      const doc = await tx.create('inventory_movements', { id, data, actor: auth.user.id })
-      await writeAudit(tx, {
-        at: ctx.now().toISOString(),
-        actor: auth.user.id,
-        action,
-        collection: 'inventory_movements',
-        docId: id,
-        changes: diffChanges(null, data),
-        correlationId: req.correlationId,
-        sessionId: auth.session.id,
-      })
-      return {
-        ...doc,
-        id,
-        value_piastres: divRound(input.qty_milli * input.unit_cost_piastres, 1000),
-      }
+  const result = await withIdempotency(ctx, req, req.body, async (tx) => {
+    if (input.cycle_id !== null && input.cycle_id !== undefined) {
+      await assertCycleOpen(tx, input.cycle_id)
+    }
+    const id = randomUUID()
+    const data: Record<string, unknown> = { ...input }
+    const doc = await tx.create('inventory_movements', { id, data, actor: auth.user.id })
+    await writeAudit(tx, {
+      at: ctx.now().toISOString(),
+      actor: auth.user.id,
+      action,
+      collection: 'inventory_movements',
+      docId: id,
+      changes: diffChanges(null, data),
+      correlationId: req.correlationId,
+      sessionId: auth.session.id,
     })
-    return { status: 201, body: { data: created } }
+    return {
+      status: 201,
+      body: {
+        data: {
+          ...doc,
+          id,
+          value_piastres: divRound(input.qty_milli * input.unit_cost_piastres, 1000),
+        },
+      },
+    }
   })
   return { ...(result.body as { data: Record<string, unknown> }), replayed: result.replayed }
 }
