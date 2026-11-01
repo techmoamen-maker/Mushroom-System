@@ -33,32 +33,131 @@ describe('P1 seed — documented values', () => {
     )
 
     const byId = new Map(docs.map((d) => [`${d.collection}/${d.id}`, d.data]))
-    expect(byId.get('greenhouses/1')).toMatchObject({
+    const doc = (id: string): Record<string, unknown> | undefined => byId.get(id)
+    // `toEqual`, not `toMatchObject`: the claim in the test name is "nothing guessed", and a
+    // partial match cannot see an invented extra field. Every shape below is checked against its
+    // `src/lib/data/schema` interface, and the settings values against `PLAN-backend.md:195-198`.
+    expect(doc('greenhouses/1')).toEqual({
       code: 'GH01',
       name: 'صوبة 1',
       total_area_cm2: null,
-      rent_amount_piastres: null,
+      shelf_area_cm2: null,
+      shelf_count: null,
       capacity_qty: null,
+      capacity_unit: null,
+      rent_amount_piastres: null,
+      rent_period: null,
       is_owned: true,
+      insulation_efficiency_bp: null,
+      status_override: null,
     })
-    expect(byId.get('cycles/4')).toMatchObject({
+    expect(doc('cycles/4')).toEqual({
+      batch_id: null,
       cycle_number: 'هبل',
+      variety_id: '1',
       greenhouse_id: '1',
       start_date: '2026-07-18',
+      setup_mode: 'migrated',
+      current_phase: 'harvesting',
+      phase_start_date: '2026-07-18',
+      active_flush: 1,
+      compost_supplier_id: null,
+      compost_qty_g: null,
+      compost_dry_weight_g: null,
+      compost_type: null,
+      lot_number: null,
+      spawn_qty_g: null,
+      casing_qty_g: null,
       initial_investment_piastres: 45400,
       status: 'active',
+      closed_at: null,
+      closed_by: null,
+      close_note: null,
+      amended_after_close: false,
     })
-    expect(byId.get('petty_cash/1')).toMatchObject({
+    expect(doc('petty_cash/1')).toEqual({
+      name: 'الخزنة الرئيسية',
       opening_balance_piastres: 0,
       opened_at: '2026-07-18',
+      is_active: true,
     })
-    expect(byId.get('settings/app')).toMatchObject({ currency: 'EGP', write_mode: 'api' })
-    expect(byId.get('settings/approval_limits')).toMatchObject({
+    expect(doc('varieties/1')).toEqual({
+      name: 'هبل',
+      code: null,
+      phase_template: [
+        { phase: 'incubation', min_days: 12, max_days: 14, default_days: 13 },
+        { phase: 'casing', min_days: 7, max_days: 9, default_days: 8 },
+        { phase: 'pinning', min_days: 3, max_days: 5, default_days: 4 },
+        { phase: 'harvesting', min_days: 3, max_days: 5, default_days: 4 },
+        { phase: 'rest', min_days: 3, max_days: 7, default_days: 5 },
+        { phase: 'steam_out', min_days: 1, max_days: 2, default_days: 2 },
+      ],
+      casing_g_per_m2: null,
+      expected_be_bp: null,
+      notes: null,
+    })
+    expect(doc('settings/app')).toEqual({
+      currency: 'EGP',
+      timezone: 'Africa/Cairo',
+      credit_enforcement: true,
+      production_edit_window_hours: 24,
+      write_mode: 'api',
+      schema_version: 1,
+    })
+    expect(doc('settings/approval_limits')).toEqual({
       owner: null,
       supervisor: 200000,
       harvesting_lead: 50000,
+      storekeeper: 200000,
+      accountant: 1000000,
     })
-    expect(byId.get('users/1')).toMatchObject({ role: 'owner', pin_hash: null, is_active: true })
+    expect(doc('settings/allocation')).toEqual({
+      overhead_basis: 'area_days',
+      labour_basis: 'chamber_days',
+      depreciation_basis: 'chamber_days',
+    })
+    // Only the phases the PRD documents a number for are seeded; every undocumented metric is null
+    // rather than a guess (§6.5).
+    expect(doc('settings/thresholds')).toEqual({
+      incubation: {
+        air_temp_min_milli: 24000,
+        air_temp_max_milli: 25000,
+        humidity_min_milli: 95000,
+        humidity_max_milli: 95000,
+        co2_max_milli: null,
+      },
+      pinning: {
+        air_temp_min_milli: 16000,
+        air_temp_max_milli: 18000,
+        humidity_min_milli: null,
+        humidity_max_milli: null,
+        co2_max_milli: null,
+      },
+    })
+    // Without the flag, no PIN hash is written for any of the four users — not just the first.
+    for (const id of ['1', '2', '3', '4']) {
+      expect(doc(`users/${id}`)?.['pin_hash']).toBeNull()
+    }
+    expect(doc('users/1')).toEqual({
+      name: 'الإدارة العامة (مؤمن)',
+      role: 'owner',
+      pin_hash: null,
+      is_active: true,
+      last_login_at: null,
+      failed_attempts: 0,
+      locked_until: null,
+      color: '8B5CF6',
+    })
+    expect(doc('users/3')).toEqual({
+      name: 'المشرف المناوب',
+      role: 'supervisor',
+      pin_hash: null,
+      is_active: true,
+      last_login_at: null,
+      failed_attempts: 0,
+      locked_until: null,
+      color: '059669',
+    })
   })
 
   it('hashes the documented PINs only when --with-documented-pins is requested', () => {
@@ -99,8 +198,10 @@ describe('P1 seed — idempotent', () => {
     expect(second.counters).toBe('unchanged')
     expect((await memory.get('users', '1'))?.rev).toBe(before?.rev)
 
-    expect(await memory.get('meta', 'counters')).toMatchObject({
-      counters: { users: 4, cycles: 5, greenhouses: 2 },
+    expect((await memory.get('meta', 'counters'))?.['counters']).toEqual({
+      users: 4,
+      cycles: 5,
+      greenhouses: 2,
     })
   })
 
