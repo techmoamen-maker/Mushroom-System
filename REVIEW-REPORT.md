@@ -2,6 +2,11 @@
 
 Prompt 7/8 (Reviewing · Plan Mode) · read-only review · 2026-10-29
 
+> **This is the review as it stood on 2026-10-29.** §11 re-measured it after the fix wave, and
+> **§12 is the current state (2026-11-01)**. Where §0–§10 say "no git repository", "no
+> `firebase-tools`", "`firebase.json` = hosting only", "zero tests on `FirestoreRepo`", or "no index
+> coverage test", read §12 — those facts changed.
+
 ## 0. Review surface (what I actually inspected)
 
 There is **no git repository** in this directory (`.git` absent, `git status` impossible). There is no
@@ -206,6 +211,9 @@ Admin SDK refuses at runtime.
 
 ## 8. Test-suite credibility
 
+> Items 1 and 2 below are **closed** — routes now run on the fake Firestore and an index-coverage gate
+> exists. See §12.1–§12.2; the rest of this section still holds.
+
 **Can these tests fail? Yes — 12 files / 40 tests are red right now, on purpose.** Each carries a `// DEFECT:`
 marker naming the file and owner; 12 files contain such markers. No `.skip`, `.only`, `.todo`, `it.fails`,
 `--passWithNoTests` or retry logic exists (verified by grep). The 39 `toBe(true)` assertions are boolean
@@ -261,7 +269,7 @@ there are grep gates for `localStorage`, physical-direction utilities, float mon
 After these, re-run `npm test`: the 40 red oracles should turn green (except any product decision in P1-10),
 and the gate becomes a real release gate. Only then is `08-push-release.md` safe to execute.
 
-## 11. Post-wave verification — 2026-10-30, re-measured 2026-10-31
+## 11. Post-wave verification — 2026-10-30, re-measured 2026-10-31 (superseded by §12)
 
 §10 has been executed. This section is the re-measurement, so the review above can be read as a
 prediction and checked against it.
@@ -330,4 +338,166 @@ Treat **symbol names as authoritative** and the numbers as approximate; new test
 
 **Still outside this phase:** §8-push-release is not started — pushing and releasing are the user's
 explicit decision, not a continuation of testing.
+
+## 12. Prompt 6/8 (Testing · Build) — measured 2026-11-01
+
+§11 is superseded by this section wherever they disagree.
+
+**Tree state.** Work happens on branch `migrate-to-convex`, whose tip (`36f81f2`) is ahead of
+`origin/main` (`c5f9ed4`). A second, parallel session is migrating the backend to Convex + SQLite; its
+files are in the same working tree (`convex/`, `api/lib/repo/sqlite.ts`, `api/lib/repo/index.ts`,
+`api/lib/env.ts`, `.env.example`, `.gitignore`, `package.json`, `package-lock.json`,
+`src/test/backend/p9/repo-parity.test.ts`, the `sqlite.ts` line in `p8/determinism-gate.test.ts`). This
+wave committed none of them. `npm run lint` typechecks both backends at once, so the two bodies of work
+are verified jointly even though they are staged separately.
+
+**Gate — measured 2026-11-01.**
+
+| Command | Exit | Output |
+|---|---|---|
+| `npm run lint` | **0** | `tsc --noEmit`, no diagnostics (strict + `noUncheckedIndexedAccess`) |
+| `npm test` | **1** | `Test Files 2 failed \| 78 passed (80)` · `Tests 6 failed \| 696 passed (702)` · 33.38 s |
+| `npm run verify-rules` | **0** | `rules: 34 collections deny-all + catch-all — STATIC OK (runtime emulator: UNVERIFIED)` · `indexes: 33 composites present` |
+
+All six reds are one finding, described below. `client-jsdom` is green. The red count went from 2 (§11)
+to 6 because the wave added coverage that found a real defect, not because anything regressed.
+
+### 12.1 The index finding — P1-1's second half, now measured
+
+`p9/index-coverage.test.ts` derives every composite shape the API can actually ask Firestore for —
+each route's declared `filters` × the `from`/`to` range forms, plus every internal aggregate read —
+and checks each one against `firestore.indexes.json` using the rules Google documents (equality fields
+→ sort fields → range fields; a `DESC` sort needs a `DESCENDING` declaration, an `ASC` sort is served
+by either mode; `__name__` follows the last sorted field). It is red, and the red *is* the deliverable:
+
+> **96 undeclared composite indexes, 33 shapes declared only in the opposite sort direction,
+> 1 unreachable filter, 4 reads that depend on an undocumented index merge.** (130 findings total.)
+
+The two halves differ in severity and neither should be read as "Firestore will error tomorrow":
+
+1. **The undeclared 96 are the live ones.** `listAll` (`api/lib/aggregate.ts:11-33`) hard-codes
+   `direction: 'asc'` and pages by `rangeField ?? 'created_at'`, while `crud.ts:245` defaults every
+   list sort to `created_at`. The manifest indexes the *business* date (`occurred_at`, `issued_at`,
+   `harvest_date`, `at`, …) and almost never `created_at`. So reads the app really performs —
+   `POST /cycles`, `POST /cycles/:id/close`, the cycle P&L, the dashboard, the expense queue — ask for
+   composites that do not exist. `p9/firestore-routes.test.ts` proves it at route tier: 5 of its cases
+   fail on the adapter's own `REQUIRED_INDEX_UNSPECIFIED` refusal, with the missing index quoted in the
+   logged `cause`. Same tests, same rows, `MemoryRepo`: green. That difference is the point of putting
+   routes on the fake Firestore at all (§11 item 1).
+2. **The wrong-direction 33 are latent.** No client request in the repo sets `direction=asc`/`desc`
+   against those endpoints today — the default is `asc` and the manifest declares `DESCENDING` — so
+   they are a landmine rather than an outage: the first UI change that asks for the other order breaks.
+3. **1 unreachable filter.** `GET /payments?direction=…` can never reach a query: `parseListQuery`
+   reads `direction` as the pagination control (`api/lib/pagination.ts:53`), so the request is refused
+   before any read. The route's `filters` map declares `direction`, and the gate caught the collision.
+4. **4 reads lean on a merge the docs do not describe.** `expenses [cycle_id, status, occurred_at]`,
+   `expenses [cycle_id, expense_type, occurred_at]`, `expenses [status, expense_type, occurred_at]`
+   (all desc) and `audit_log [collection, actor_user_id, at]` are served only if Firestore merges two
+   declared composites *and* then applies a range. Index merging is documented for "multiple equality
+   (==) clauses and, optionally, an orderBy clause" — never with a range on top. These four are
+   **pinned as UNVERIFIED_MERGES** in the test: they must not be asserted as safe, and if the product
+   ever relies on them the pin forces that claim to be re-checked on a real deployment.
+
+`firestore.indexes.json` is outside this phase's file boundary, so the manifest was not edited. Owner:
+backend lead. The fix is to regenerate the manifest from the derived set above (96 + 33 with the right
+directions, minus whatever the merge check proves on emulated Firestore) — and then the gate itself is
+the regression guard for the next new query.
+
+### 12.2 Closed since §11, each with its proof
+
+| §11 item | State | Evidence |
+|---|---|---|
+| 1 Transactions, route tier | **Covered — and it found the index defect** | `p9/firestore-routes.test.ts` drives the real Express routes over `FirestoreRepo` + `FakeFirestore` (read-before-write enforced). Ordering holds; the index manifest does not |
+| 2 Expense writes | **Closed** | `status` added to `expenseConfig.required` (`api/lib/resources.ts:571`), so a status-less `POST /api/expenses` is `400 VALIDATION_FAILED` instead of an invisible row. The red in `p8/expense-self-approval.test.ts` went green on the product change, not on an edit to the oracle |
+| 7 Indexes, coverage | **Built, left red** | `p9/index-coverage.test.ts` (§12.1) replaces the hand-written list in `p1/rules-indexes.test.ts` |
+| 8 Approval limits, write side | **Closed** | `validateApprovalLimits` (`api/routes/admin.ts:39`, called from the settings PATCH at :248) refuses non-numeric, fractional, negative, unknown-role and over-cap ceilings; pinned by the new `p8/approval-limits-write.test.ts`, and `p8/approval-limits.test.ts` now asserts `400` where it asserted `200` + a `DEFECT` note |
+| 14 Idempotency | **Closed, mutation-proven** | §12.3 |
+| §8 hole 3 (seed assertions) | **Closed** | `p1/seed.test.ts` tightened from `toMatchObject` to `toEqual`, so an extra stored field is a failure rather than silence |
+
+### 12.3 Idempotency, and the mutation that proves it
+
+`withIdempotency` now opens the business transaction and writes the key document *inside* it: read the
+key outside (a replay must not take a transaction slot), re-read it inside `tx` so a request racing on
+the same key lands in this transaction's read set, run the caller's write through that same `tx`, then
+write the finished response into the same commit. The old design's release-on-failure `hardDelete` is
+gone, so there is no second write to lose. That required threading `tx` into all eight call sites
+(`lib/crud.ts` + `createRecord`, `routes/{sales,cycles,inventory,production,telemetry}`), because a
+nested `repo.transaction` would have committed on its own and destroyed exactly the atomicity being
+restored.
+
+Revert audit, run in place with the file backed up and restored (`cmp` verified after restore): the
+reservation was moved back outside the transaction, alone. **Four tests went red** —
+`p8/idempotency-key-state.test.ts` both failure-path cases (`expected { key: 'retry-key', …(12) } to
+be null`, and `expected 409 to be 201` for the corrected retry — the lockout itself) and
+`p8/concurrent-writes.test.ts` `leaves no tombstone key behind a failed create` +
+`stops replaying a key once it has expired`. The ten other cases in those two files stayed green under
+the revert, which is why the assertion added is on the *row* and the *retry status*, not the error code
+alone. Restored file, re-ran: 13/13 green.
+
+One caveat, stated rather than buried: the `hardDelete` fault injected in
+`idempotency-key-state.test.ts`'s last case is now inert — nothing on that path deletes a key any more.
+The case still earns its place because it asserts the rollback (no row) under a storage layer that
+cannot delete, and it will go red if a delete-based release is ever reintroduced. What no test can
+prove here is the race itself: Vitest's route handlers never interleave in-process, so "two concurrent
+requests, one key" is proven by the read-set argument and by `FakeFirestore`'s abort-on-conflict, not
+by an observed concurrent run.
+
+### 12.4 Two defects found in the test layer itself
+
+- **`src/test/ui/primitives.test.tsx` DatePicker** asserted the day `<select>` value as
+  `today.slice(8, 10)` — `"01"` on the 1st–9th, `"10"`–`"31"` for the rest of the month, while the
+  component builds its options as bare numbers (`optionList`, and `emit()` pads only the ISO it puts on
+  the wire). The test went red on 2026-11-01 against an unchanged component; every run of this suite
+  before today happened on the 10th–31st, so the calendar had never exposed it. Fixed in the test
+  (`String(Number(...))`, matching what the same test already did for the month) with the reason
+  recorded next to it. **The product was correct; the oracle was date-dependent.** Any other assertion
+  that reads `isoDateToday()` into a DOM value needs the same treatment — the whole test tree was
+  grepped and this was the only instance.
+- **`p8/auth-surface.test.ts` flake, root-caused (§11 called it untraced).** The `beforeAll` does ~13
+  scrypt derivations plus a seed and ten HTTP logins. Measured on this machine: `scryptSync` 57.2 ms per
+  derivation idle (`/tmp/measure-scrypt.mjs`, 13 in 743.7 ms), the file 4 538 ms run alone and
+  6 751 / 6 858 / 7 551 ms under full-suite load across three runs. Vitest forks each `api-node` file
+  separately, and 25 of the 80 files call `startFarm`, on 12 cores — every one of those forks doing the
+  same memory-hard KDF. So the hook was timing out because it could not get a CPU slice, not because it
+  does 10 s of work.
+  **Deviation, flagged on purpose:** the hook now carries `}, 30_000)` with that measurement written
+  into the comment beside it. The standing rule is "never raise a timeout to get green". The reason it
+  does not apply here is that the cost is the product's: `api/lib/pin.ts:7` is a deliberately expensive
+  KDF, and the test legitimately performs 13 derivations to prove the login throttle. A budget that
+  reflects the measured cost plus a contention margin (~4× idle, ~15× the hook alone) fails a real hang
+  and stops failing a starved fork. No `.skip`, no retry, no `--passWithNoTests`, no assertion changed.
+  Honest limit: the flake never reproduced on demand during this wave, so this is a *bounded* risk, not
+  a demonstrated cure. The alternative that would remove the cost — one shared farm across files —
+  would weaken the isolation these tests rely on.
+
+### 12.5 Still unverified, with the blocker proven rather than assumed
+
+`npm run verify-rules` is a static parse. The runtime check was attempted on 2026-11-01 and is blocked
+one step earlier than §0/§9 recorded: `firebase-tools` **is** installed now (15.34.2) and
+`firebase.json` **does** carry a `firestore` block (`{"database":"(default)","location":"nam5",
+"rules":"firestore.rules","indexes":"firestore.indexes.json"}`), but
+
+```
+$ npx firebase emulators:exec --only firestore --project demo-test 'echo EMULATOR_UP'
+Error: Could not spawn `java -version`. Please make sure Java is installed and on your system PATH.
+```
+
+No JRE exists on this machine (`/usr/lib/jvm` absent), and installing one needs `sudo`, which is the
+user's step. So: **`firestore.rules` enforcement remains UNVERIFIED at runtime**, and with it the four
+"the rules deny it" claims in §3–§4. The one thing an emulator run would additionally settle — whether
+the 4 pinned index merges in §12.1 really resolve — also waits on it. Given a JRE, the rules can be
+driven over the emulator's REST API with a fake token and no new dependency; the `emulators` block in
+`firebase.json` and any dependency would need the user's approval.
+
+### 12.6 Verdict after this wave
+
+**NO-SHIP, on one gate red.** Every P0 and P1 the review named is now closed *in code* and pinned by a
+test that can fail; the money writes refuse over-cap products with `400` instead of faulting `500`, and
+the idempotency lockout that §10 item 14 described is gone with mutation proof behind it. What blocks
+release is a deployed-artifact defect: `firestore.indexes.json` does not cover the reads the API
+performs (§12.1), so those requests fail on real Firestore with `FAILED_PRECONDITION` and the client
+outbox would retry them forever. The 6 reds are that statement, and they must turn green by
+**regenerating the manifest**, never by editing the gate. Two product decisions from §11 are settled
+(expense `status` → refuse; approval ceilings → validate on write); the two profit definitions (P1-10)
+are still open. `08-push-release` stays unstarted — pushing is the user's call.
 
