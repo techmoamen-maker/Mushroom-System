@@ -343,24 +343,29 @@ explicit decision, not a continuation of testing.
 
 §11 is superseded by this section wherever they disagree.
 
-**Tree state.** Work happens on branch `migrate-to-convex`, whose tip (`36f81f2`) is ahead of
-`origin/main` (`c5f9ed4`). A second, parallel session is migrating the backend to Convex + SQLite; its
+**Tree state.** Work happens on branch `migrate-to-convex`, ahead of `origin/main` (`c5f9ed4`) by the
+commits of this wave — `git log --oneline origin/main..HEAD` is the list, and nothing has been pushed.
+A second, parallel session is migrating the backend to Convex + SQLite; its
 files are in the same working tree (`convex/`, `api/lib/repo/sqlite.ts`, `api/lib/repo/index.ts`,
 `api/lib/env.ts`, `.env.example`, `.gitignore`, `package.json`, `package-lock.json`,
 `src/test/backend/p9/repo-parity.test.ts`, the `sqlite.ts` line in `p8/determinism-gate.test.ts`). This
 wave committed none of them. `npm run lint` typechecks both backends at once, so the two bodies of work
 are verified jointly even though they are staged separately.
 
-**Gate — measured 2026-11-01.**
+**Gate — measured 2026-11-01, re-measured on the committed tree.**
 
 | Command | Exit | Output |
 |---|---|---|
 | `npm run lint` | **0** | `tsc --noEmit`, no diagnostics (strict + `noUncheckedIndexedAccess`) |
-| `npm test` | **1** | `Test Files 2 failed \| 78 passed (80)` · `Tests 6 failed \| 696 passed (702)` · 33.38 s |
+| `npm test` | **1** | `Test Files 2 failed \| 78 passed (80)` · `Tests 6 failed \| 696 passed (702)` · 29.37 s |
 | `npm run verify-rules` | **0** | `rules: 34 collections deny-all + catch-all — STATIC OK (runtime emulator: UNVERIFIED)` · `indexes: 33 composites present` |
 
 All six reds are one finding, described below. `client-jsdom` is green. The red count went from 2 (§11)
 to 6 because the wave added coverage that found a real defect, not because anything regressed.
+
+One run of this tree reported a **seventh** red, `client-jsdom src/test/ui/scan-qr.test.tsx`, which did
+not reproduce in the run above or in three repeats of the `client-jsdom` project alone. It is not a
+mystery: it is load-dependent and root-caused in §12.4, and the same wave that diagnosed it removed it.
 
 ### 12.1 The index finding — P1-1's second half, now measured
 
@@ -442,7 +447,16 @@ prove here is the race itself: Vitest's route handlers never interleave in-proce
 requests, one key" is proven by the read-set argument and by `FakeFirestore`'s abort-on-conflict, not
 by an observed concurrent run.
 
-### 12.4 Two defects found in the test layer itself
+Left behind by that threading and removed in the same wave: the invoice-create site still did
+`const countMeta = await tx.get('meta', 'counters')` and passed `countMeta?.['rev']` into
+`allocateInvoiceId`, whose second parameter was named `_rev` and never read (`api/routes/sales.ts`). The
+value was discarded, but under Firestore the read is not free — it widens the transaction's read set, so
+every concurrent invoice would contend on `meta/counters` for nothing. `allocateInvoiceId` reads the same
+document itself (`api/routes/sales.ts:635`), so dropping the caller's read changes no behavior. Verified
+by the adapter-tier case `writes an invoice, its line, its audit row and the counter, then replays the
+same key` in `p9/firestore-routes.test.ts`, which is green on `FakeFirestore` after the removal.
+
+### 12.4 Three defects found in the test layer itself
 
 - **`src/test/ui/primitives.test.tsx` DatePicker** asserted the day `<select>` value as
   `today.slice(8, 10)` — `"01"` on the 1st–9th, `"10"`–`"31"` for the rest of the month, while the
@@ -469,6 +483,25 @@ by an observed concurrent run.
   Honest limit: the flake never reproduced on demand during this wave, so this is a *bounded* risk, not
   a demonstrated cure. The alternative that would remove the cost — one shared farm across files —
   would weaken the isolation these tests rely on.
+- **`src/test/ui/scan-qr.test.tsx` "hands a batch sticker to the weigh-in sheet with the cycle already
+  picked", root-caused (the seventh red above).** It passed twice, then failed once in a full run, then
+  passed alone and in three whole-`client-jsdom` runs — so the reproduction recipe had to be built
+  rather than waited for: with ten busy loops saturating the 12 cores, the file alone goes red
+  reproducibly. The failure is not a timeout: `aria-pressed="false"` received. `Harvest.tsx:236-268`
+  renders the chips in the commit that reads the cached cycles, and the `?batch=` preselect runs in the
+  `useEffect` **one commit later**, so `findByRole` by name can resolve on the intermediate frame and
+  the assertion then inspects the unpressed chip. The product reaches the right state; the oracle asked
+  for presence and checked state non-atomically. Fixed by putting the state in the query —
+  `findByRole('button', { name: `${BATCH} — GH01`, pressed: true })` — which is what the sibling case in
+  the same file (the deep-link-through-the-lock test) and `harvest.test.tsx:115` already do for this
+  observable.
+  **Teeth, proven by mutation:** `Harvest.tsx:266`'s `setCycleId(match.id)` was replaced with `void match`
+  in place (backup at `/tmp/Harvest.audit-backup.tsx`, restored under `cmp`, `git diff` empty afterwards).
+  Under the same load **both** preselect cases went red — `× hands a batch sticker… 20 260 ms` and
+  `× carries /r/b/X to the PIN and lands prefilled after unlock 20 766 ms` — with the DOM dump showing the
+  chip present and `aria-pressed="false"`. So the rewritten assertion still fails when the preselect
+  breaks; it only stopped passing when the preselect has not happened *yet*. Nothing was skipped, no
+  timeout raised, no `retry` added; the other five cases in the file are untouched.
 
 ### 12.5 Still unverified, with the blocker proven rather than assumed
 
