@@ -7,6 +7,7 @@ import { ApiError, sendData } from '../lib/errors'
 import { allocateNumericId, parseIfMatch, permissionMiddleware } from '../lib/guards'
 import { asyncRoute } from '../lib/http'
 import { hashPin } from '../lib/pin'
+import { MONEY_CAP_PIASTRES } from '../lib/resources'
 import { USER_ROLES, type UserRole } from '../../src/lib/data/schema/conventions'
 
 const createUserSchema = z.object({
@@ -25,6 +26,44 @@ const updateUserSchema = z.object({
 })
 
 const SETTING_KEYS = ['app', 'approval_limits', 'thresholds', 'allocation'] as const
+
+const APPROVAL_ROLES = ['owner', 'supervisor', 'harvesting_lead', 'storekeeper', 'accountant'] as const
+
+/**
+ * `PLAN-backend.md:196` fixes the shape of `settings/approval_limits`: five role ceilings, `owner`
+ * the only one allowed to be `null` (unlimited), the rest integer piastres. A ceiling is an
+ * authorization decision, so the write that would leave one missing, nulled, quoted or fractional
+ * is refused rather than stored — `finance.ts:49` reads a bad value back as 0 and denies a
+ * legitimate approval, which is the failure this gate exists to make impossible.
+ */
+function validateApprovalLimits(
+  current: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): void {
+  for (const field of Object.keys(patch)) {
+    if (!(APPROVAL_ROLES as readonly string[]).includes(field)) {
+      throw ApiError.make('VALIDATION_FAILED', { field, reason: 'not a role ceiling' })
+    }
+  }
+  const merged = { ...current, ...patch }
+  for (const role of APPROVAL_ROLES) {
+    const value = merged[role]
+    if (role === 'owner' && value === null) {
+      continue
+    }
+    if (
+      typeof value !== 'number' ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > MONEY_CAP_PIASTRES
+    ) {
+      throw ApiError.make('VALIDATION_FAILED', {
+        field: role,
+        reason: 'integer piastres within the money cap; only owner may be null',
+      })
+    }
+  }
+}
 
 function withoutPinHash(doc: Record<string, unknown>): Record<string, unknown> {
   const out = { ...doc }
@@ -205,6 +244,9 @@ export function adminRoute(ctx: ServerContext): Router {
         const current = await tx.get('settings', key)
         if (current === null) {
           throw ApiError.make('NOT_FOUND')
+        }
+        if (key === 'approval_limits') {
+          validateApprovalLimits(current, patch)
         }
         const next = await tx.update('settings', key, patch, rev, auth.user.id)
         await writeAudit(tx, {

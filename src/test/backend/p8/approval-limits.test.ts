@@ -140,24 +140,25 @@ describe('an approval limit binds the role it names', () => {
     expect(rev).toBeGreaterThan(0)
   })
 
-  it('does not let a settings write null out a non-owner ceiling', async () => {
-    // `owner: null` is the documented unlimited role (PLAN-backend.md:196). Nothing says a
-    // PATCH may hand the same status to a role that is supposed to be capped, and this is
-    // reachable over HTTP with no repo access at all.
-    // Guards the fix at api/routes/finance.ts:49: a ceiling that is missing or not a number means
-    //   0 for every role but `owner`, never unlimited, so nulling a capped role over HTTP stops
-    //   spending instead of freeing it — which is what the two assertions below prove.
-    // DEFECT (the half this assertion cannot reach): api/routes/admin.ts:189-215 accepts any object
-    //   at PATCH /settings/approval_limits. `"1000"` still stores, and `typeof rawLimit === 'number'`
-    //   then denies a legitimate approval, so the write remains unvalidated. Owner: backend lead.
+  it('refuses a settings write that would null out a non-owner ceiling', async () => {
+    // `owner: null` is the documented unlimited role (PLAN-backend.md:196). Nothing ever said a
+    // PATCH may hand that status to a role meant to be capped, and before the write gate at
+    // `api/routes/admin.ts:39` (`validateApprovalLimits`, called from the settings PATCH at :248) the
+    // route accepted any object, so `{supervisor: null}` stored a 200 and leaned on `finance.ts:49`'s
+    // read-time fallback. Both halves are pinned now: the write is refused outright, and the ceiling
+    // that survives is the one the seed gave. The shape itself — every role, string, fraction,
+    // negative, past the cap — is pinned by `approval-limits-write.test.ts`.
     const rev = await readRev(farm.value, 'settings', 'approval_limits')
     const patch = await farm.value.request('PATCH', '/settings/approval_limits', {
       body: { supervisor: null },
       ifMatch: rev,
     })
-    expect(patch.status).toBe(200)
+    expect(patch.status).toBe(400)
+    expect(errorCode(patch)).toBe('VALIDATION_FAILED')
+    expect(errorDetails(patch)?.['field']).toBe('supervisor')
     const res = await approve(farm.value, tokens.supervisor, 'x-null-role')
     expect(res.status).toBe(403)
     expect(errorCode(res)).toBe('APPROVAL_LIMIT_EXCEEDED')
+    expect(rev).toBeGreaterThan(0)
   })
 })
