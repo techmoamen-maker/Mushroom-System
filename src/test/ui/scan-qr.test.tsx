@@ -109,8 +109,12 @@ describe('/scan → /r/… (§6.2)', () => {
 
     await typeCode(user, BATCH)
 
-    const chip = await screen.findByRole('button', { name: `${BATCH} — GH01` })
-    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    // The chips render in the commit that reads the cached cycles and the `?batch=` preselect
+    // applies in the effect one commit later (Harvest.tsx:260), so asking for the button by name
+    // and then checking its state can observe the unpressed frame. The query waits for the state:
+    // same observable, still red if the deep link never picks the cycle.
+    const chip = await screen.findByRole('button', { name: `${BATCH} — GH01`, pressed: true })
+    expect(chip).toBeInTheDocument()
     expect(server.calls.some((call) => call.path === `/api/cycles/by-batch/${BATCH}`)).toBe(true)
   })
 
