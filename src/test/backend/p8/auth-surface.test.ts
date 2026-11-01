@@ -52,6 +52,12 @@ describe('the login throttle', () => {
   let throttled = ''
   let fresh = ''
 
+  // Budget, not a workaround: measured unloaded this hook costs 1.9 s (613 ms seed + listen + owner
+  // login, 138 ms two user creates, 1184 ms the ten logins — every one of them a synchronous
+  // `scryptSync` at ~64 ms, `api/lib/pin.ts:7`). Vitest runs one `api-node` file per fork and there
+  // are 25 files that call `startFarm`, so at full-suite load twelve forks contend for twelve
+  // CPUs on the same KDF and this hook waits for a slice rather than doing 10 s of work. 30 s is
+  // ~15× the measured cost: it still fails a real hang, it just stops failing a starved one.
   beforeAll(async () => {
     farm = await startFarm()
     throttled = await createUser(farm, 'مستخدم الحد', OLD_PIN)
@@ -61,7 +67,7 @@ describe('the login throttle', () => {
     for (let spent = 0; spent < 10; spent += 1) {
       expect((await login(farm, throttled, OLD_PIN)).status).toBe(200)
     }
-  })
+  }, 30_000)
 
   afterAll(async () => {
     await farm.close()
