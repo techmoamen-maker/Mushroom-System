@@ -263,8 +263,7 @@ export function salesRoute(ctx: ServerContext): Router {
             'system',
           )
         }
-        const countMeta = await tx.get('meta', 'counters')
-        const invoiceId = await allocateInvoiceId(tx, countMeta?.['rev'] as number | undefined)
+        const invoiceId = await allocateInvoiceId(tx)
         const invoiceNo = `INV-${year}-${String(seq).padStart(4, '0')}`
         const now = ctx.now().toISOString()
         const invoiceData: Record<string, unknown> = {
@@ -632,7 +631,7 @@ async function allocateInvoiceId(tx: {
     c: string,
     input: { id?: string; data: Record<string, unknown>; actor: string },
   ) => Promise<Record<string, unknown>>
-}, _rev: number | undefined): Promise<string> {
+}): Promise<string> {
   const meta = await tx.get('meta', 'counters')
   const counters =
     meta === null ? {} : ((meta['counters'] as Record<string, number> | undefined) ?? {})
