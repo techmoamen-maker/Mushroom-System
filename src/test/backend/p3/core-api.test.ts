@@ -244,6 +244,40 @@ describe('P3 — auth gate and page caps', () => {
     expect((await bodyOf<ErrorBody>(offset)).error.code).toBe('INVALID_CURSOR')
   })
 
+  it('the payments direction filter reaches the query instead of the sort control', async () => {
+    // `PLAN-backend.md` §3.5 names the payments filter `direction`, which every list already spends on its
+    // sort direction (`api/lib/pagination.ts:53`), so the documented `?direction=in` was refused as a bad
+    // pagination value before the filter was read. The filter answers to `payment_direction` now.
+    const payment = (id: string, direction: string): Promise<unknown> =>
+      repo.create('payments', {
+        id,
+        actor: 'seed',
+        data: {
+          direction,
+          party_type: 'customer',
+          party_id: '1',
+          invoice_id: null,
+          expense_id: null,
+          amount_piastres: 500,
+          method: 'cash',
+          petty_cash_id: null,
+          occurred_at: '2026-10-24T08:00:00.000Z',
+          reference: null,
+        },
+      })
+    await Promise.all([payment('p-in', 'in'), payment('p-out', 'out')])
+
+    const res = await call('/payments?payment_direction=in', { token: ownerToken })
+    const listed = await bodyOf<Envelope<Array<{ id: string; direction: string }>>>(res)
+    expect(res.status, JSON.stringify(listed)).toBe(200)
+    expect(listed.data.map((row) => row.id)).toEqual(['p-in'])
+
+    // The old spelling is still the sort control, and `in` is not a sort direction.
+    const clash = await call('/payments?direction=in', { token: ownerToken })
+    expect(clash.status).toBe(400)
+    expect((await bodyOf<ErrorBody>(clash)).error.code).toBe('VALIDATION_FAILED')
+  })
+
   it('oversized bodies are rejected 413, never truncated', async () => {
     const res = await call('/suppliers', {
       token: ownerToken,
