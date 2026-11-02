@@ -1,13 +1,21 @@
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { COLLECTION_NAMES } from '../src/lib/data/schema'
+import { GENERATED_INDEXES } from './indexes-expected.generated'
 
 /**
  * Static verification for `firestore.rules` and `firestore.indexes.json`.
  *
- * The rules are deny-all for every client; the API uses the Admin SDK, which
- * bypasses rules. A runtime emulator assertion needs `firebase-tools` and is
- * reported as UNVERIFIED when it has not been run (§9.1, P1 exit).
+ * The rules are deny-all for every client; the API uses the Admin SDK, which bypasses rules. This file
+ * parses the rule text; `scripts/verify-rules-runtime.ts` drives the same assertions against the Firestore
+ * emulator, which is the half that a static parse cannot prove.
+ *
+ * The index manifest is checked two ways, because it has two duties:
+ *
+ * - every composite `PLAN-backend.md` §2.4 names stays deployed, and
+ * - the manifest equals `GENERATED_INDEXES`, the set `scripts/generate-indexes.ts` derives from the reads
+ *   the API issues — so a hand-added index is as loud as a missing one, and the set only moves by
+ *   regenerating it. `src/test/backend/p9/index-coverage.test.ts` is what proves that set covers the code.
  */
 
 export interface IndexSpec {
@@ -95,6 +103,10 @@ export function verifyRulesText(rules: string): string[] {
   return failures
 }
 
+function specKey(spec: IndexSpec): string {
+  return `${spec.collection}|${spec.fields.map((x) => `${x.field}:${x.direction}`).join(',')}`
+}
+
 export function verifyIndexesManifest(manifest: unknown): string[] {
   if (typeof manifest !== 'object' || manifest === null) {
     return ['indexes: manifest is not an object']
@@ -117,19 +129,23 @@ export function verifyIndexesManifest(manifest: unknown): string[] {
       .join(',')
     actual.add(`${String(record.collectionGroup)}|${fields}`)
   }
-  const expected = new Set(
-    EXPECTED_INDEXES.map(
-      (spec) => `${spec.collection}|${spec.fields.map((x) => `${x.field}:${x.direction}`).join(',')}`,
-    ),
-  )
   const failures: string[] = []
-  for (const entry of expected) {
+  // The plan's list is a floor: whatever the queries need on top of it may be added, a §2.4 entry may not
+  // be dropped.
+  for (const entry of EXPECTED_INDEXES.map(specKey)) {
+    if (!actual.has(entry)) {
+      failures.push(`indexes: missing from the plan's §2.4 set ${entry}`)
+    }
+  }
+  // The generated list is an equality: it is what the API's own reads were measured against.
+  const generated = new Set(GENERATED_INDEXES.map(specKey))
+  for (const entry of generated) {
     if (!actual.has(entry)) {
       failures.push(`indexes: missing ${entry}`)
     }
   }
   for (const entry of actual) {
-    if (!expected.has(entry)) {
+    if (!generated.has(entry)) {
       failures.push(`indexes: unexpected ${entry}`)
     }
   }
@@ -161,7 +177,7 @@ export async function verifyProject(
     ok: failures.length === 0,
     failures,
     collectionsChecked: COLLECTION_NAMES.length,
-    indexesChecked: EXPECTED_INDEXES.length,
+    indexesChecked: GENERATED_INDEXES.length,
   }
 }
 
@@ -175,9 +191,20 @@ async function main(): Promise<void> {
     return
   }
   process.stdout.write(
-    `rules: ${report.collectionsChecked} collections deny-all + catch-all — STATIC OK (runtime emulator: UNVERIFIED)\n`,
+    `rules: ${report.collectionsChecked} collections deny-all + catch-all — STATIC OK\n`,
   )
-  process.stdout.write(`indexes: ${report.indexesChecked} composites present\n`)
+  process.stdout.write(
+    `rules: the parse above is static; the emulator verdict is a separate command — ` +
+      `"npx firebase emulators:exec --only firestore --project demo-test 'npx tsx scripts/verify-rules-runtime.ts"` +
+      ' (needs a JRE 21+)\n',
+  )
+  process.stdout.write(
+    `indexes: ${report.indexesChecked} composites present — the set scripts/generate-indexes.ts derives from the API's reads\n`,
+  )
+  process.stdout.write(
+    'indexes: the emulator cannot confirm them (it serves a query whose composite is declared nowhere — ' +
+      'npx tsx scripts/verify-indexes-runtime.ts); p9/index-coverage.test.ts is the gate\n',
+  )
 }
 
 const isDirectRun =

@@ -1,18 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { Request } from 'express'
-import type { ResourceConfig } from '../../../../api/lib/crud'
-import { ApiError } from '../../../../api/lib/errors'
-import { parseListQuery, type FilterSpec, type ParsedListQuery } from '../../../../api/lib/pagination'
-import {
-  FINANCE_RESOURCES,
-  INVENTORY_RESOURCES,
-  MASTER_DATA_RESOURCES,
-  OPERATIONS_RESOURCES,
-  READ_ONLY_RESOURCES,
-  SALES_READ_RESOURCES,
-  cycleReadConfig,
-} from '../../../../api/lib/resources'
+import { enumerateReads } from '../../../../scripts/index-plan'
 import type { DeclaredIndex, RequiredIndexShape, WhereClause } from '../fake-firestore'
 import { indexCovers, indexesFromManifest, requiredIndexShape, serveMode } from '../fake-firestore'
 
@@ -34,12 +22,14 @@ import { indexCovers, indexesFromManifest, requiredIndexShape, serveMode } from 
  *    value"). `listAll` reads ascending (`api/lib/aggregate.ts:33`), and `parseListQuery` lets every list
  *    ask for `?direction=asc`.
  *
- * This file enumerates every read shape the API can be handed — the CRUD surface through the real
- * `parseListQuery`, plus the hand-written reads that bypass it, each transcribed from its call site — and
- * fails while any of them needs an index nobody declared, or one declared in the other direction. The
- * limit that remains: `__name__` follows the last sorted field by default, so a read that carries a range
- * field in that last position needs an explicit `__name__` index which nothing here declares. That case is
- * not modelled, so the list stays a lower bound.
+ * This file checks every read shape the API can be handed — the CRUD surface through the real
+ * `parseListQuery`, plus the hand-written reads that bypass it, each transcribed from its call site, all
+ * of it enumerated in `scripts/index-plan.ts` — and fails while any of them needs an index nobody
+ * declared, or one declared in the other direction. The same module is what `npx tsx
+ * scripts/generate-indexes.ts` emits the manifest from, so the gate and the artifact cannot drift apart. The limit that remains: `__name__`
+ * follows the last sorted field by default, so a read that carries a range field in that last position
+ * needs an explicit `__name__` index which nothing here declares. That case is not modelled, so the list
+ * stays a lower bound.
  */
 
 const MANIFEST = JSON.parse(
@@ -57,86 +47,6 @@ const DECLARED_EITHER_WAY: Record<string, DeclaredIndex[]> = Object.fromEntries(
     indexes.map((index) => index.map((entry) => (typeof entry === 'string' ? entry : entry.field))),
   ]),
 )
-
-/** The same seven groups `api/routes/master-data.ts:15-26` mounts, so nothing CRUD is left out. */
-const CRUD_RESOURCES: readonly ResourceConfig[] = [
-  ...MASTER_DATA_RESOURCES,
-  cycleReadConfig,
-  ...OPERATIONS_RESOURCES,
-  ...INVENTORY_RESOURCES,
-  ...FINANCE_RESOURCES,
-  ...SALES_READ_RESOURCES,
-  ...READ_ONLY_RESOURCES,
-]
-
-/**
- * The hand-written reads that bypass `parseListQuery`, each transcribed from the line that issues it —
- * the filters it passes, the field it sorts on, and the direction the call asks for.
- */
-const DIRECT_READS: ReadonlyArray<{
-  source: string
-  collection: string
-  wheres: WhereClause[]
-  sort: string
-  direction: 'asc' | 'desc'
-}> = [
-  { source: 'api/lib/guards.ts:111', collection: 'cycles', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'greenhouse_id', op: '==', value: '1' }, { field: 'status', op: '==', value: 'active' } ] },
-  { source: 'api/routes/cycles.ts:416', collection: 'expenses', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' }, { field: 'status', op: 'in', value: ['draft', 'pending_approval'] } ] },
-  { source: 'api/routes/cycles.ts:478', collection: 'cycles', direction: 'desc', sort: 'created_at', wheres: [
-    { field: 'batch_id', op: '==', value: 'GH01-B2026-01' } ] },
-  { source: 'api/lib/aggregate.ts:78', collection: 'invoices', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'status', op: '==', value: 'void' } ] },
-  { source: 'api/lib/aggregate.ts:101', collection: 'production', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' } ] },
-  { source: 'api/lib/aggregate.ts:111', collection: 'transactions', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' } ] },
-  { source: 'api/lib/aggregate.ts:126', collection: 'inventory_movements', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' }, { field: 'type', op: 'in', value: ['issue', 'waste'] } ] },
-  { source: 'api/lib/aggregate.ts:142', collection: 'labour_entries', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' } ] },
-  { source: 'api/lib/aggregate.ts:147', collection: 'maintenance_logs', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' } ] },
-  { source: 'api/lib/aggregate.ts:150', collection: 'expenses', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' }, { field: 'expense_type', op: '==', value: 'maintenance' },
-    { field: 'status', op: '==', value: 'approved' } ] },
-  { source: 'api/lib/aggregate.ts:161', collection: 'expenses', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' }, { field: 'expense_type', op: 'in', value: ['general', 'other'] },
-    { field: 'status', op: '==', value: 'approved' } ] },
-  { source: 'api/routes/sales.ts:67', collection: 'transactions', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'invoice_id', op: '==', value: '1' } ] },
-  { source: 'api/routes/sales.ts:114', collection: 'transactions', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'customer_id', op: '==', value: '1' } ] },
-  { source: 'api/routes/sales.ts:128', collection: 'payments', direction: 'asc', sort: 'occurred_at', wheres: [
-    { field: 'party_type', op: '==', value: 'customer' }, { field: 'party_id', op: '==', value: '1' },
-    { field: 'direction', op: '==', value: 'in' } ] },
-  { source: 'api/routes/sales.ts:154', collection: 'payments', direction: 'asc', sort: 'occurred_at', wheres: [
-    { field: 'invoice_id', op: '==', value: '1' } ] },
-  { source: 'api/routes/sales.ts:203', collection: 'price_list_items', direction: 'desc', sort: 'valid_from', wheres: [
-    { field: 'customer_id', op: '==', value: '1' }, { field: 'grade', op: '==', value: 'A' } ] },
-  { source: 'api/routes/reports.ts:60', collection: 'utility_readings', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'chamber_id', op: '==', value: '1' } ] },
-  { source: 'api/routes/reports.ts:79', collection: 'assets', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'chamber_id', op: '==', value: '1' }, { field: 'is_active', op: '==', value: true } ] },
-  { source: 'api/routes/reports.ts:103', collection: 'employees', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'chamber_id', op: '==', value: '1' }, { field: 'is_active', op: '==', value: true } ] },
-  { source: 'api/routes/reports.ts:109', collection: 'payroll_entries', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'employee_id', op: '==', value: '1' } ] },
-  { source: 'api/routes/reports.ts:242', collection: 'expenses', direction: 'asc', sort: 'occurred_at', wheres: [
-    { field: 'allocated_from', op: '==', value: 'farm_overhead' },
-    { field: 'occurred_at', op: '>=', value: '2026-07-01T00:00:00.000Z' },
-    { field: 'occurred_at', op: '<=', value: '2026-07-31T00:00:00.000Z' },
-    { field: 'status', op: '==', value: 'approved' } ] },
-  { source: 'api/routes/reports.ts:404', collection: 'greenhouses', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'code', op: '==', value: 'GH01' } ] },
-  { source: 'api/routes/reports.ts:417', collection: 'cycles', direction: 'desc', sort: 'start_date', wheres: [
-    { field: 'greenhouse_id', op: '==', value: '1' }, { field: 'status', op: '==', value: 'active' } ] },
-  { source: 'api/routes/reports.ts:440', collection: 'cycles', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'greenhouse_id', op: '==', value: '1' } ] },
-  { source: 'api/routes/reports.ts:449', collection: 'production', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' } ] },
-  ]
 
 type Kind = 'none' | 'wrong-direction' | 'merged-with-range'
 
@@ -205,41 +115,20 @@ function subsumes(smaller: Gap, larger: Gap): boolean {
   )
 }
 
-function filterSubsets(
-  entries: ReadonlyArray<readonly [string, FilterSpec]>,
-): Array<Array<readonly [string, FilterSpec]>> {
-  const out: Array<Array<readonly [string, FilterSpec]>> = []
-  for (let size = 1; size <= Math.min(3, entries.length); size += 1) {
-    const pick = (start: number, chosen: ReadonlyArray<readonly [string, FilterSpec]>): void => {
-      if (chosen.length === size) {
-        out.push([...chosen])
-        return
-      }
-      for (let i = start; i < entries.length; i += 1) {
-        const entry = entries[i]
-        if (entry !== undefined) {
-          pick(i + 1, [...chosen, entry])
-        }
-      }
-    }
-    pick(0, [])
-  }
-  return out
-}
-
 /**
  * The reads that hinge on merging one index per equality while ALSO carrying a range clause.
  *
  * Firestore states the merge for "queries with multiple equality (==) clauses and, optionally, an orderBy
- * clause" and never extends it to a range, so these are not claimed failures. They are pinned: a new one
- * has to be looked at and named here rather than quietly joining the green.
+ * clause" and never extends it to a range, so a read in this bucket is a read nobody can prove works.
+ *
+ * It was four entries on 2026-11-01 (`audit_log [collection, actor_user_id, at] desc`,
+ * `expenses [cycle_id, expense_type, occurred_at] desc`, `expenses [cycle_id, status, occurred_at] desc`,
+ * `expenses [status, expense_type, occurred_at] desc`), pinned then because `firestore.indexes.json`
+ * covered only the plan's §2.4 list. `scripts/generate-indexes.ts` regenerated the manifest on 2026-11-02 and
+ * declares a full composite for every range-carrying shape, so the set is empty — and stays a hard
+ * invariant: a query that joins this bucket is red until the manifest carries it.
  */
-const UNVERIFIED_MERGES: readonly string[] = [
-  'audit_log: [collection, actor_user_id, at] desc',
-  'expenses: [cycle_id, expense_type, occurred_at] desc',
-  'expenses: [cycle_id, status, occurred_at] desc',
-  'expenses: [status, expense_type, occurred_at] desc',
-]
+const MERGE_WITH_RANGE_READS: readonly string[] = []
 
 describe('index coverage of every read the API can serve', () => {
   it('lists the composite indexes the deployed manifest is missing', () => {
@@ -258,51 +147,15 @@ describe('index coverage of every read the API can serve', () => {
       }
     }
 
-    for (const config of CRUD_RESOURCES) {
-      const defaultSort = config.sortField ?? 'created_at'
-      const sortVariants = [...new Set([defaultSort, ...(config.sortable ?? [])])]
-      for (const subset of filterSubsets(Object.entries(config.filters))) {
-        for (const sort of sortVariants) {
-          const query: Record<string, string> = { limit: '50' }
-          for (const [param, spec] of subset) {
-            query[param] = spec.op === 'in' ? 'x,y' : 'x'
-          }
-          if (sort !== defaultSort) {
-            query['sort'] = sort
-          }
-          // The route's own builder produces the filter list and the effective sort, so the shape below is
-          // the one a client can actually put on the wire. A filter param whose name is one of the
-          // builder's own controls never reaches the query at all: record that too.
-          const params = Object.keys(query).filter((name) => name !== 'limit')
-          const url = `GET /${config.segment}?${params.join('&=')}&=…`
-          let parsed: ParsedListQuery
-          try {
-            parsed = parseListQuery({ query } as unknown as Request, {
-              filters: config.filters,
-              sortField: defaultSort,
-              sortable: config.sortable,
-              direction: config.direction,
-            })
-          } catch (err) {
-            if (err instanceof ApiError) {
-              const swallowed = err.details?.['field']
-              if (typeof swallowed === 'string' && swallowed in config.filters) {
-                blocked.add(
-                  `GET /${config.segment}?${swallowed}=… — the filter param "${swallowed}" is read as a ` +
-                    'pagination control (api/lib/pagination.ts:53), so the request is refused before any query runs',
-                )
-              }
-            }
-            continue
-          }
-          // `direction` is a documented query parameter, so both halves of it are reachable.
-          for (const direction of ['desc', 'asc'] as const) {
-            record(gapOf(config.collection, parsed.filters, parsed.sortField, direction), url)
-          }
-        }
-      }
+    // The read surface — the CRUD routes walked through the real `parseListQuery`, plus the hand-written
+    // reads that bypass it — lives in `scripts/index-plan.ts`, which is also what `scripts/generate-indexes.ts`
+    // emits the deployed manifest from. One transcription, so a regenerated manifest can never be green
+    // against a list of reads the gate no longer checks.
+    const surface = enumerateReads()
+    for (const line of surface.blocked) {
+      blocked.add(line)
     }
-    for (const read of DIRECT_READS) {
+    for (const read of surface.reads) {
       record(gapOf(read.collection, read.wheres, read.sort, read.direction), read.source)
     }
 
@@ -339,11 +192,12 @@ describe('index coverage of every read the API can serve', () => {
     expect(
       mergeKeys,
       'reads that would need index merging on top of a range clause — Firestore documents the merge for ' +
-        `equality clauses plus an orderBy and never extends it to a range, so these need a console check:\n${byKind(
+        'equality clauses plus an orderBy and never extends it to a range, so the manifest has to carry ' +
+        `each of these outright (npx tsx scripts/generate-indexes.ts):\n${byKind(
           'merged-with-range',
         )
           .map(withSources)
           .join('\n')}`,
-    ).toEqual(UNVERIFIED_MERGES)
+    ).toEqual(MERGE_WITH_RANGE_READS)
   })
 })

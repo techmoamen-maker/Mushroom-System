@@ -105,9 +105,16 @@ describe('routes on the deployed Firestore adapter', () => {
     const history = [...db.bucket('chamber_phase_history').entries()]
     expect(history).toHaveLength(1)
     expect(history[0]?.[1]['to_phase']).toBe('incubation')
-    // `append` is the insert-only stamp set: no `rev`, no `deleted_at` (pinned in the adapter suite).
-    expect(history[0]?.[1]['rev']).toBeUndefined()
-    expect(history[0]?.[1]['deleted_at']).toBeUndefined()
+    // `append` does not have one stamp set. Outside a transaction it is an insert-only write
+    // (`api/lib/repo/firestore.ts:108`, the shape `audit_log` and `auth_attempts` get); inside one it is
+    // `create`, which stamps the full standard set — `rev: 1`, `deleted_at: null`, `updated_*`
+    // (`api/lib/repo/firestore.ts:279`, and `MemoryRepo.append` does the same). The phase row is written
+    // inside the cycle-creation transaction, so it carries `rev`. `PLAN-backend.md` §2.2.8 makes the
+    // collection append-only, so nothing ever reads that `rev`; the divergence is recorded as an open item
+    // in REVIEW-REPORT.md §13 rather than papered over here.
+    expect(history[0]?.[1]['rev']).toBe(1)
+    expect(history[0]?.[1]['deleted_at']).toBeNull()
+    expect(history[0]?.[1]['created_at']).toBe(FROZEN_NOW)
     await farm.close()
   })
 
@@ -267,7 +274,15 @@ describe('routes on the deployed Firestore adapter', () => {
     await addCycle4Costs(farm)
     const res = await farm.get('/cycles/4/report/pl')
     expect(res.status, JSON.stringify(res.body)).toBe(200)
-    expect(data<Record<string, unknown>>(res)['totals']).toBeDefined()
+    // The payload has no `totals`: §4.11 answers `pools` plus the two summary figures
+    // (`api/routes/reports.ts:155`). The point of running it on this adapter is that the numbers are read
+    // through a paged, index-dependent query rather than summed in memory, so the two figures below can only
+    // be right if those reads ran: `materials` is the seeded issue (4000 qty_milli × 100000
+    // unit_cost_piastres ÷ 1000) off `inventory_movements`, and `net_weight_g` is the seeded harvest
+    // straight off `production`.
+    const body = data<{ pools: Record<string, number>; by_grade: Array<{ net_weight_g: number }> }>(res)
+    expect(body['pools']['materials']).toBe(400_000)
+    expect(body['by_grade'][0]?.['net_weight_g']).toBe(1_234_567)
     await farm.close()
   })
 

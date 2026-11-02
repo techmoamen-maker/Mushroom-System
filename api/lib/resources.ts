@@ -541,7 +541,10 @@ export const paymentConfig: ResourceConfig = {
   filters: {
     party_id: { field: 'party_id', op: '==' },
     invoice_id: { field: 'invoice_id', op: '==' },
-    direction: { field: 'direction', op: '==' },
+    // PLAN-backend.md §3.5 names this filter `direction`, which is exactly the name the list builder uses
+    // for its sort control (`api/lib/pagination.ts:53`), so `?direction=in` was refused as a bad
+    // pagination value before the filter was ever read. The stored field is still `direction`.
+    payment_direction: { field: 'direction', op: '==' },
     from: { field: 'occurred_at', op: '>=' },
     to: { field: 'occurred_at', op: '<=' },
   },
