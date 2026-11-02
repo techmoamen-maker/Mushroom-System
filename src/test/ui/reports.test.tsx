@@ -341,7 +341,24 @@ describe('/reports/chambers (§4.23)', () => {
     await waitFor(() =>
       expect(server.calls.filter((entry) => entry.path === CHAMBERS_PATH).at(-1)?.search).toContain(`from=${expected}`),
     )
-    expect(screen.getByText(`${expected} → ${range.to}`)).toBeInTheDocument()
+    // Which `to` goes out is `nextRange`'s rule, unit-tested at a fixed date (report-model.test.ts:195). What
+    // this screen owes the farmer is that the window it prints is the window it asked the server for — so the
+    // label is read back off the request instead of being predicted from today's day of the month. Picking
+    // the 5th while the window ends on the 2nd pushes the near edge past the far one, and `nextRange` carries
+    // the far edge with it rather than sending a pair `api/routes/reports.ts` would refuse.
+    const sent = new URLSearchParams(
+      server.calls.filter((entry) => entry.path === CHAMBERS_PATH).at(-1)?.search ?? '',
+    )
+    const askedFrom = sent.get('from')
+    const askedTo = sent.get('to')
+    expect([askedFrom, askedTo], 'the last request carries both edges').toEqual([
+      expected,
+      expect.any(String),
+    ])
+    // The order the reports endpoint accepts (`to <= from` is a 400) survives the pick, whichever way the
+    // far edge had to move.
+    expect((askedTo as string) >= (askedFrom as string)).toBe(true)
+    expect(screen.getByText(`${askedFrom} → ${askedTo}`)).toBeInTheDocument()
   })
 })
 
