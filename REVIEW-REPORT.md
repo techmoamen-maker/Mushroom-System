@@ -3,9 +3,10 @@
 Prompt 7/8 (Reviewing · Plan Mode) · read-only review · 2026-10-29
 
 > **This is the review as it stood on 2026-10-29.** §11 re-measured it after the fix wave, and
-> **§12 is the current state (2026-11-01)**. Where §0–§10 say "no git repository", "no
+> **§13 is the current state (2026-11-02)**. Where §0–§10 say "no git repository", "no
 > `firebase-tools`", "`firebase.json` = hosting only", "zero tests on `FirestoreRepo`", or "no index
-> coverage test", read §12 — those facts changed.
+> coverage test", read §13 — those facts changed. §12's gate numbers (6 reds, 33 composites, rules
+> UNVERIFIED) are superseded: the manifest was regenerated and the rules were run against the emulator.
 
 ## 0. Review surface (what I actually inspected)
 
@@ -371,6 +372,9 @@ mystery: it is load-dependent and root-caused in §12.4, and the same wave that 
 
 ### 12.1 The index finding — P1-1's second half, now measured
 
+> **Closed 2026-11-02 by §13.2** — the manifest was regenerated from the reads this section enumerated.
+> The finding below is what it measured before that happened.
+
 `p9/index-coverage.test.ts` derives every composite shape the API can actually ask Firestore for —
 each route's declared `filters` × the `from`/`to` range forms, plus every internal aggregate read —
 and checks each one against `firestore.indexes.json` using the rules Google documents (equality fields
@@ -507,6 +511,9 @@ same key` in `p9/firestore-routes.test.ts`, which is green on `FakeFirestore` af
 
 ### 12.5 Still unverified, with the blocker proven rather than assumed
 
+> **Superseded 2026-11-02 by §13.1** — the JRE landed, the emulator ran, and the rules are verified. Kept
+> because the blocker being real is itself a finding.
+
 `npm run verify-rules` is a static parse. The runtime check was attempted on 2026-11-01 and is blocked
 one step earlier than §0/§9 recorded: `firebase-tools` **is** installed now (15.34.2) and
 `firebase.json` **does** carry a `firestore` block (`{"database":"(default)","location":"nam5",
@@ -526,6 +533,9 @@ driven over the emulator's REST API with a fake token and no new dependency; the
 
 ### 12.6 Verdict after this wave
 
+> **Superseded 2026-11-02 by §13.6** — the one red gate it blocked on is green; what blocks release now is
+> a product decision and two checks this machine cannot run.
+
 **NO-SHIP, on one gate red.** Every P0 and P1 the review named is now closed *in code* and pinned by a
 test that can fail; the money writes refuse over-cap products with `400` instead of faulting `500`, and
 the idempotency lockout that §10 item 14 described is gone with mutation proof behind it. What blocks
@@ -535,4 +545,203 @@ outbox would retry them forever. The 6 reds are that statement, and they must tu
 **regenerating the manifest**, never by editing the gate. Two product decisions from §11 are settled
 (expense `status` → refuse; approval ceilings → validate on write); the two profit definitions (P1-10)
 are still open. `08-push-release` stays unstarted — pushing is the user's call.
+
+## 13. Prompt 6/8 close-out — measured 2026-11-02
+
+§12 is superseded by this section wherever they disagree. The two things §12 left open — the rules
+verdict and the index manifest — are both closed here, and the second closes with a limit that did not
+exist in §12.5's account of it.
+
+**Gate — measured 2026-11-02 on the working tree, `java` present (`openjdk 27.0.1.0.3`), `firebase` CLI
+15.34.2.**
+
+| Command | Exit | Output |
+|---|---|---|
+| `npm run lint` | **0** | `tsc --noEmit`, no diagnostics |
+| `npm test` | **0** | `Test Files 80 passed (80)` · `Tests 703 passed (703)` · 30.38 s |
+| `npm run verify-rules` | **0** | 34 collections deny-all + catch-all · 187 composites + two pointer lines |
+| `npx firebase emulators:exec --only firestore --project demo-test 'npx tsx scripts/verify-rules-runtime.ts'` | **0** | `rules: RUNTIME OK — deny-all enforced by the emulator, Admin SDK unaffected` |
+| `npx firebase emulators:exec --only firestore --project demo-test 'npx tsx scripts/verify-indexes-runtime.ts'` | **2** | `indexes: RUNTIME IMPOSSIBLE — the emulator grants no index verdict` |
+
+Nothing was pushed, nothing was deployed, and no request left this machine except the emulator's own
+first-boot JAR fetch. `demo-test` is the emulator's offline demo project; the real Firebase project was
+not addressed, read, or written.
+
+### 13.1 `firestore.rules` is verified at runtime — §12.5's blocker is gone
+
+`scripts/verify-rules-runtime.ts` drives the emulator's REST surface and asks the only question the
+rules file makes a claim about: does a client session grant anything? What was observed, verbatim:
+
+```
+emulator: 127.0.0.1:8080
+admin sdk: listed cycles over gRPC (0 docs) — the API's path works
+admin sdk: wrote cycles/admin-probe at 2026-11-02T10:17:23.358Z
+client: 175/175 unauthenticated verbs denied across 35 collections, including one no clause names (catch-all)
+control: 175/175 of the same verbs passed for the owner
+catch-all: 177/177 denied in total, including two subcollection paths no clause names
+rules: RUNTIME OK — deny-all enforced by the emulator, Admin SDK unaffected
+```
+
+The shape of that result is what makes it worth recording:
+
+- **175 probes** are `list / get / create / update / delete` over the 34 collections `firestore.rules`
+  names, plus `not_named_in_the_rules_file` — a collection no clause mentions, which only the
+  `match /{document=**}` backstop can refuse — and every one came back `403`. Two nested paths
+  (`cycles/4/production`, `anything/deep/here`) add the two extra refusals, so the subcollection fall
+  through to the backstop too.
+- **The same 175 verbs, replayed as the emulator's trusted caller (`Authorization: Bearer owner`), all
+  passed.** Without that control the 403s would be indistinguishable from a broken REST surface: the
+  selective enforcement is what makes a denial mean "the rules said no".
+- **The Admin SDK, which is the path the shipped API actually uses, both read and wrote the same
+  collection while the client probes were being refused** — the other half of the policy in the rules
+  header, and the half a REST-only check cannot reach.
+
+This retires §12.5 and with it the caveat that hung §3–§4's four "the rules deny it" claims in the air.
+It also settles, for free, the half of §12.1's merge question that §12.5 hoped an emulator would answer:
+it does not, for reasons in §13.2.
+
+**What this does not prove.** It proves the file's policy is enforced by a Firestore rules engine. It does
+not prove production runs this file — deploying `firestore.rules` is an off-machine write, and nothing in
+this wave did one. That gap is a deployment step, not a verification step, and it belongs to Prompt 8/8.
+
+### 13.2 The manifest was regenerated from the reads — and no emulator on this machine can verify it
+
+§12.1's 130 findings are closed by `firestore.indexes.json` as it now stands: 33 composites → 187.
+
+- **Derivation, not transcription.** `scripts/index-plan.ts` holds the read surface — the seven CRUD
+  groups walked through the real `parseListQuery`, plus 25 hand-written reads transcribed from their call
+  sites — and `scripts/generate-indexes.ts` emits both the deployed manifest and
+  `scripts/indexes-expected.generated.ts` from it. `p9/index-coverage.test.ts` imports the same module, so
+  the gate and the artifact cannot disagree; that shared source is the reason a regenerated manifest is
+  allowed to change a gate at all.
+- **Idempotent, measured:** re-running the generator gives `reads walked: 579, declarations tried: 632,
+  indexes now declared: 187 (187 kept + 0 added)` and both files come back byte-identical under `cmp`.
+- **Composition, measured:** 177 composites are what the reads need; the deployed 187 also carries the 10
+  §2.4 names that no current read asks for, because a plan-named index must not vanish from a deployed
+  artifact. All 33 §2.4 entries are present. 187 sits under the 200-per-database cap Firestore applies
+  without billing.
+- **The unreachable filter became a real fix, not a gate exception.** §12.1 item 3 was
+  `GET /payments?direction=…`: `PLAN-backend.md` §3.5 names a payments filter `direction`, and
+  `api/lib/pagination.ts:53` already spends that parameter on the sort control, so the request was
+  refused before any read. The filter is `payment_direction` now (`api/lib/resources.ts:547`, stored
+  field unchanged) and `src/test/backend/p3/core-api.test.ts` pins both halves: `?payment_direction=in`
+  returns the one matching row, and the old `?direction=in` is still a `400 VALIDATION_FAILED` sort
+  value. **Deviation from §3.5, deliberate:** no client in `src/` ever sent that filter, so the rename
+  breaks nothing that exists, and the alternative — making `parseListQuery` yield `direction` to filters —
+  would silently change `?direction=asc` for every list in the API.
+- **The remaining limit, which §12.5 did not know about.** The `__name__` case is still unmodelled, so the
+  list is a lower bound rather than a complete set. And the engine itself cannot be asked here: the new
+  probe issues a query whose composite index is declared nowhere, and **the emulator serves it** —
+  `control: the emulator SERVED the query — no composite index was required`, exit 2. That matches the
+  upstream state (firebase/firebase-tools#2027, open since 2020, requesting index support in the emulator).
+  So `scripts/verify-indexes-runtime.ts` deliberately refuses to report a green: replaying the 579 shapes
+  through something that grants no index verdict would have manufactured exactly the false assurance this
+  report exists to catch. Index coverage therefore rests on two things and no third: `indexCovers` (Google's
+  documented rules, transcribed) and `FakeFirestore`'s `REQUIRED_INDEX_UNSPECIFIED` refusal at route tier,
+  which is what made the five §12.1 reds red. Confirming them needs a real database, which is a deploy.
+
+### 13.3 What turned the six reds green, audited for weakening
+
+Six reds became zero, and 696 became 703 (the extra is the new `payment_direction` case). The user
+instruction was "do not weaken or skip any test", so every assertion rewrite in this tree is listed with
+the reason it is not a weakening. No `.skip`, no `.todo`, no `--passWithNoTests`, no retry, no raised
+timeout, no `any` cast, no new dependency.
+
+| Change | Kind | Why it still has teeth |
+|---|---|---|
+| `UNVERIFIED_MERGES` (4 exemptions) → `MERGE_WITH_RANGE_READS` (empty) | gate | It inverted: the old list was a permission to leave four reads unproven; the new one is a hard invariant that turns red the moment any read again depends on an undocumented merge. Coverage was bought with 187 declared composites, not by dropping the check |
+| the read enumeration moved out of `p9/index-coverage.test.ts` into `scripts/index-plan.ts` | refactor | Same 25 `DIRECT_READS` entries, same seven CRUD groups, same `filterSubsets`/`parseListQuery` walk — relocated verbatim so the gate and the generator read one transcription. 14 of the call-site citations were re-checked line by line against the current source (`api/lib/guards.ts:111`, `api/routes/cycles.ts:416`, `:478`, `api/lib/aggregate.ts:78`, `:101`, `:126`, `api/routes/sales.ts:67`, `:128`, `:203`, `api/routes/reports.ts:60`, `:242`, `:404`, `:417`, `:449`) and each lands on the read it claims |
+| `verify-rules.ts`: `EXPECTED_INDEXES` equality → §2.4 floor **plus** `GENERATED_INDEXES` equality | stricter | A hand-added index is now as loud as a missing one, and the set only moves by re-running the generator |
+| `p9/firestore-routes.test.ts`: `rev` `toBeUndefined()` → `toBe(1)`, `deleted_at` `toBeNull()`, `created_at` `toBe(FROZEN_NOW)` | correction | The old expectation contradicted an assertion already committed at adapter tier: `src/test/backend/firestore-adapter.test.ts:331-335` pins that an in-transaction `append` **does** carry `rev: 1`. Cycle creation writes its phase row inside the create transaction (`api/routes/cycles.ts:163`), so the route test was describing the wrong path. The rewrite asserts more than it replaced. PLAN §148's STD block covers *mutable* documents, so an append-only row gaining a `rev` is a shape question, not a money one — recorded as an open item in §13.4 |
+| `p9/firestore-routes.test.ts`: the P&L case asserted `totals` was defined → asserts `pools.materials == 400_000` and `by_grade[0].net_weight_g == 1_234_567` | stricter | `§4.11` answers `pools`, never `totals`; a `toBeDefined()` on a wrong key is the false green this wave was supposed to hunt. The two figures are hand-computed from the seeded issue (4000 `qty_milli` × 100000 `unit_cost_piastres` ÷ 1000) and the seeded harvest |
+| `src/test/ui/reports.test.tsx`: the printed window label was predicted from today's date → read back off the request, with `to >= from` asserted | correction | Measured, not argued: with the committed assertion restored the file fails **today** — `Unable to find an element with the text: 2026-11-05 → 2026-11-02`, while the DOM reads `2026-11-05 → 2026-11-06`. The old oracle recomputed `nextRange`'s rule inside a screen test, so it was red on the first four days of any month: picking the 5th while the month-to-date window ends on the 2nd pushes the near edge past the far one, and the far edge is carried with it rather than sending a pair `api/routes/reports.ts` would refuse. The rule itself is pinned at unit tier with fixed dates (`src/test/ui/report-model.test.ts:195-207`), which is where it belongs; what the screen owes is that the label matches the request it actually sent, and that is now asserted directly instead of via a second implementation. Both versions were run; the tree was restored byte-identical under `cmp` |
+
+### 13.4 Open after this wave, with owners
+
+1. **The two profit definitions (P1-10) — the user's decision, written up in §13.5. Nobody has picked.**
+2. **Index coverage is unconfirmed by any engine.** Owner: whoever runs a real deployment (Prompt 8/8, with
+   approval). Ask again with `scripts/verify-indexes-runtime.ts`; if the emulator ever grows enforcement,
+   its exit 2 becomes a replay of the 579 shapes.
+3. **`firestore.rules` is proven for this file, not for production** — the deploy is the gap. Owner: release.
+4. **`append()` has two stamp sets depending on whether the caller opened a transaction**
+   (`api/lib/repo/firestore.ts:108` vs `:279`, pinned at `firestore-adapter.test.ts:312-336`). Harmless
+   today: the only transactional appends are `chamber_phase_history` and `auth_attempts`, and nothing sums
+   or revises either. Load-bearing the moment someone appends a collection that *is* summed, because
+   `FirestoreRepo.sum` filters `deleted_at == null` and a field that is absent never equals null in
+   Firestore — `firestore-adapter.test.ts:347-357` already pins that trap with a fake row. Owner: backend
+   lead, before any new `append` site.
+5. **The parallel Convex + SQLite migration in this same tree is unfinished and uncommitted** (`convex/`,
+   `api/lib/repo/sqlite.ts`, `api/lib/repo/index.ts`, `api/lib/env.ts`, `src/test/backend/p9/repo-parity.test.ts`,
+   `.env.example`, `package.json`, `package-lock.json`, the `sqlite.ts` line in `p8/determinism-gate.test.ts`).
+   It is green, but a release cut from `migrate-to-convex` today would ship a backend whose second
+   storage engine is mid-migration. This wave committed none of those files.
+
+### 13.5 P1-10, the two profit definitions — options, and a recommendation
+
+The app computes "profit" twice, in two files, from two different cost sets, and both answers are
+reachable from the UI.
+
+**A — the cycle P&L** (`GET /cycles/:id/report/pl`, `api/routes/reports.ts:144-164` through
+`pnl()` at `api/lib/cost-engine.ts:89-112`):
+`net_profit = sales − (materials + labour + rent + utilities + depreciation + maintenance + other)`,
+where materials come from `inventory_movements` unit costs, labour from `labour_entries` plus fixed
+labour, rent from the greenhouse's `rent_amount_piastres` prorated over operating days, utilities from
+`utility_readings`, depreciation from `assets`. **It reads the expense ledger for exactly two types** —
+`maintenance` (`api/lib/aggregate.ts:150-154`) and `general`/`other` (`:161-165`). An approved expense row
+typed `materials`, `labour`, `rent`, or `utilities` never reaches it: those pools are derived elsewhere.
+
+**B — the window report** (`api/routes/reports.ts:385`, and per cycle at `:392-393`):
+`profit = revenue − Σ approved expenses in the window`, one `listAll` over `expenses`
+(`:323-331`). It reads no movement, no labour entry, no rent allocation, no asset, no reading.
+
+They cannot be reconciled by arithmetic because they count different things, and the PRD asks for both:
+§14.3 (prd.md:822) defines net profit as sales − (خامات + أجور + إيجار + طاقة + إهلاك) — A's set, minus
+`maintenance`/`other` entirely — while the KPI table (§13, prd.md:799) defines صافي الربح as
+الإيرادات − المصروفات — B. PLAN:1208 repeats §14.3. PRD:526 is the tiebreaker of intent:
+"مصاریف مش محسوبة = الربح اللي بتعرضه غلط" — an expense not counted is a wrong profit.
+
+| Option | What changes | Cost | What the farmer sees |
+|---|---|---|---|
+| **1. Widen B into A** — the window endpoint recomputes the seven pools per cycle and takes the slice that falls in the window | B's revenue and expense reads gain pool reads; new derived reads on `inventory_movements`, `labour_entries`, `utility_readings`, `assets`, `expenses`; some new composites | largest change in this list, and **the PRD never defines how a cycle's rent or depreciation is split across a calendar month** — the rule would be invented here | one profit number, always full-absorption |
+| **2. Narrow A into B** — drop the derived pools, profit = sales − approved expense rows | deletes most of the cost engine | breaks PRD §14.3 and PLAN:1208 outright, and systematically overstates profit for this farm, because the plan says "No expense row is created for stock issues" (§2.2.16) — materials would vanish from the answer | one profit number, wrong by design |
+| **3. Keep both, name them** — `net_profit_piastres` stays A's and becomes the only field in the API that may be called profit; B's `profit_piastres` is renamed to what it actually is (`margin_piastres`, or `cash_profit_piastres`) and the client labels it as the cash view | a field rename on one endpoint, its UI label, and one assertion that both endpoints agree on the *costs they share* | small; every claim stays inside a number the PRD already sanctions | two numbers, two names, no ambiguity about which is "the" profit |
+| **4. Delete B's profit** — the window report answers revenue, expenses, weight, BE, and stops | removes a field the UI renders today | small, but it takes a figure away from the farmer mid-season | one profit number, one less KPI |
+
+**Recommendation: option 3**, with one addition. It is the only option that can be pinned by a test
+today (a golden fixture asserting A's pools and B's ledger total for the same cycle, plus a check that no
+endpoint returns a field named `*_profit_*` except the P&L), it invents no allocation rule the PRD does
+not state, and it stops the two definitions from being read as a disagreement between screens. If the
+farmer genuinely needs a monthly P&L, that is option 1 and it should arrive as its own PRD item with the
+allocation basis written down first — not as a side effect of a rename.
+
+The addition: whichever option is chosen, **`maintenance` double-counts inside A** — the pool is
+`maintenance_logs.cost_piastres` **plus** approved `maintenance` expense rows
+(`api/lib/aggregate.ts:155-157`), so a workshop that logs the job *and* pays for it in the ledger is
+charged twice. That is a second product decision hiding inside the first: either the log is the record
+and its expense rows are ignored, or the ledger is the record and the log is display-only. I would pick
+the ledger (one money source, PRD R15's single source of truth) and make `maintenance_logs` non-monetary,
+but I have not changed it.
+
+### 13.6 Verdict after this wave
+
+**NO-SHIP — and it is no longer a red gate.** `npm run lint`, `npm test` (80 files, 703 tests),
+`npm run verify-rules` and the rules emulator run all exit 0; the two artifacts §12 blocked release on
+are fixed, and `firestore.rules` is now something we watched happen rather than something we parsed.
+
+What still keeps it from shipping, in order of weight:
+
+1. **P1-10 is an open product decision** (§13.5). The app shows the farmer two different answers to "did
+   I make money" under the same word. Choosing is the user's call, not a test's, and shipping before it
+   picks one ships a known ambiguity in the one number the whole product exists to produce (PRD R15).
+2. **Nothing in the index manifest has been confirmed by a real Firestore** (§13.2). The emulator gives no
+   verdict, the `__name__` case is unmodelled, and the whole reason this wave regenerated the file is that
+   unindexed reads fail with `FAILED_PRECONDITION` in production and the client outbox retries them
+   forever. The static proof is as strong as this machine can make it; it is not the engine.
+3. **The Convex + SQLite migration is mid-flight in this same tree** (§13.4 item 5). Cutting a release from
+   `migrate-to-convex` now would ship two storage engines, one of them unfinished.
+4. `firestore.rules` and `firestore.indexes.json` are proven **as files**; no deployment has been made from
+   here, and neither has ever been exercised against the real project.
+
+`08-push-release.md` stays unstarted: it pushes, and pushing is the user's call.
+
 
