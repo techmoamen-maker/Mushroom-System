@@ -377,19 +377,23 @@ export function reportsRoute(ctx: ServerContext): Router {
         dry += cycle['compost_dry_weight_g'] as number
       }
 
+      // P1-10, decided 2026-11-03: this window subtracts only the approved expense ledger, while the
+      // cycle P&L (`net_profit_piastres`, api/lib/cost-engine.ts) absorbs rent, depreciation,
+      // utilities, labour and stock issues. The two answers are both wanted (PRD §14.1 vs §14.3), so
+      // the window says `margin` and `net_profit_piastres` belongs to the P&L alone. PLAN §13.29.
       sendData(res, {
         from,
         to,
         revenue_piastres: revenue,
         expenses_piastres: expenseTotal,
-        profit_piastres: revenue - expenseTotal,
+        margin_piastres: revenue - expenseTotal,
         net_weight_g: netWeight,
         be_bp: dry > 0 ? beBasisPoints(gross, dry) : null,
         cycles: cycles.map((cycleId) => ({
           cycle_id: cycleId,
           revenue_piastres: byCycle.get(cycleId)?.revenue ?? 0,
           expenses_piastres: byCycle.get(cycleId)?.expenses ?? 0,
-          profit_piastres:
+          margin_piastres:
             (byCycle.get(cycleId)?.revenue ?? 0) - (byCycle.get(cycleId)?.expenses ?? 0),
         })),
       })

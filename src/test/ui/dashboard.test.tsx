@@ -12,7 +12,7 @@ import { asDocs, Authenticated, cycleRow, FARM_COLLECTIONS, farmServer, greenhou
 
 /**
  * PLAN §4.2 and FE-5: the dashboard is a mirror of `GET /dashboard/kpis`. The
- * fixtures below deliberately make the server's profit differ from revenue minus
+ * fixtures below deliberately make the server's margin differ from revenue minus
  * expenses so a client-side sum would be visible in the assertions, and every
  * chamber-dependent read names the one chamber it is allowed to ask about.
  */
@@ -22,10 +22,10 @@ function kpisFixture(overrides: Partial<DashboardKpis> = {}): DashboardKpis {
     to: '2026-10-24',
     revenue_piastres: 120000,
     expenses_piastres: 45000,
-    profit_piastres: 60000,
+    margin_piastres: 60000,
     net_weight_g: 31500,
     be_bp: null,
-    cycles: [{ cycle_id: '41', revenue_piastres: 120000, expenses_piastres: 45000, profit_piastres: 75000 }],
+    cycles: [{ cycle_id: '41', revenue_piastres: 120000, expenses_piastres: 45000, margin_piastres: 75000 }],
     ...overrides,
   }
 }

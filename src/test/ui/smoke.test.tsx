@@ -65,7 +65,7 @@ describe('F1 — shell boot', () => {
     await unlock(user)
 
     expect(await screen.findByText(COPY.dash.revenue)).toBeInTheDocument()
-    expect(screen.getByText(COPY.dash.profit)).toBeInTheDocument()
+    expect(screen.getByText(COPY.dash.margin)).toBeInTheDocument()
     // The SyncBadge is the one global write-state pill (§3.4).
     expect(screen.getByText(COPY.sync.idle)).toBeInTheDocument()
     await waitFor(() => {
