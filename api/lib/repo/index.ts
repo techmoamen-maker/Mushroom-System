@@ -1,10 +1,15 @@
-import { hasFirebaseCredentials } from '../env'
+import { env, hasFirebaseCredentials } from '../env'
 import { FirestoreRepo } from './firestore'
-import { MemoryRepo } from './memory'
+import { SqliteRepo } from './sqlite'
 import type { RepoBackend } from './repo'
 
+/**
+ * Firestore when credentials exist, otherwise a file on this machine. The fallback used to be
+ * `MemoryRepo`, which accepted every write and lost them all on restart — a server that looked
+ * healthy and kept nothing.
+ */
 export function makeRepo(): RepoBackend {
-  return hasFirebaseCredentials() ? new FirestoreRepo() : new MemoryRepo()
+  return hasFirebaseCredentials() ? new FirestoreRepo() : new SqliteRepo({ path: env.SQLITE_PATH })
 }
 
 /**

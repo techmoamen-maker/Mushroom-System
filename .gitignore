@@ -13,3 +13,6 @@ coverage/
 .DS_Store
 tsconfig.tsbuildinfo
 vite.*.timestamp-*
+
+# local SQLite database (SqliteRepo)
+data/
