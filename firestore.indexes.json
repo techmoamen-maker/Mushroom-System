@@ -1849,20 +1849,6 @@
       ]
     },
     {
-      "collectionGroup": "maintenance_logs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "cycle_id",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "created_at",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "operational_logs",
       "queryScope": "COLLECTION",
       "fields": [
