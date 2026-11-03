@@ -17,7 +17,7 @@ import { addCycle4Costs, data, startFarm, type Farm } from './farm-harness'
 const ROOT = process.cwd()
 
 /**
- * One line per file, one reason per line. `logger` stamps a log record, not business data; the two
+ * One line per file, one reason per line. `logger` stamps a log record, not business data; the three
  * `repo` defaults are the fallback clock that tests override; `api-client`/`outbox` mint an
  * idempotency key when `crypto.randomUUID` is absent. `api/routes/sales.ts` no longer has a line:
  * payment and return ids are UUIDs, so a frozen sequence is reproducible byte for byte.
@@ -27,6 +27,7 @@ const CLOCK_READERS: Record<string, number> = {
   'api/lib/logger.ts': 1,
   'api/lib/repo/firestore.ts': 1,
   'api/lib/repo/memory.ts': 1,
+  'api/lib/repo/sqlite.ts': 1,
   'src/lib/data/api-client.ts': 1,
   'src/lib/data/outbox.ts': 3,
 }

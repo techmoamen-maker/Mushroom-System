@@ -6,6 +6,8 @@ const EnvSchema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   SESSION_SECRET: z.string().min(32).optional(),
+  /** Used whenever Firestore credentials are absent; `data/` is created on first write. */
+  SQLITE_PATH: z.string().min(1).default('data/mushroom.sqlite'),
   FIREBASE_PROJECT_ID: z.string().min(1).optional(),
   FIREBASE_CLIENT_EMAIL: z.string().email().optional(),
   FIREBASE_PRIVATE_KEY: z.string().min(50).optional(),
