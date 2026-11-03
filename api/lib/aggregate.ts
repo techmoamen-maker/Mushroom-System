@@ -144,17 +144,17 @@ export async function cycleAggregates(
   ])
   const labourDirectPiastres = labour.reduce((sum, row) => sum + row.amount_piastres, 0)
 
-  const maintenanceRows = await listAll<{ cost_piastres: number }>(ctx, 'maintenance_logs', [
-    { field: 'cycle_id', op: '==', value: cycleId },
-  ])
+  // Maintenance has one money source: the approved expense ledger. `maintenance_logs` is the
+  // maintenance *schedule* the PRD asks for (§7, prd.md:223 "تتبع مواعيد الصيانة لكل معدة") — no
+  // approval step, no payment method, no screen writes it. Summing its `cost_piastres` on top of
+  // the ledger charged one workshop job twice. PLAN §7.3 asked for a direct sum of both; PLAN
+  // §13.28 records the deviation.
   const maintenanceExpenses = await listAll<{ amount_piastres: number }>(ctx, 'expenses', [
     { field: 'cycle_id', op: '==', value: cycleId },
     { field: 'expense_type', op: '==', value: 'maintenance' },
     { field: 'status', op: '==', value: 'approved' },
   ])
-  const maintenancePiastres =
-    maintenanceRows.reduce((sum, row) => sum + row.cost_piastres, 0) +
-    maintenanceExpenses.reduce((sum, row) => sum + row.amount_piastres, 0)
+  const maintenancePiastres = maintenanceExpenses.reduce((sum, row) => sum + row.amount_piastres, 0)
 
   // Approved general/other spend tied to the cycle has no dedicated pool, and
   // the dashboard already counts it; leaving it out overstates the profit (INV-9).

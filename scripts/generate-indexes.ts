@@ -20,9 +20,15 @@ import { requiredIndexShape } from '../src/test/backend/fake-firestore'
  * | this file: full composite once a range rides along | **177** | **0** |
  * | full composite for every shape | 251 | 0, but over the 200-per-database cap |
  *
- * 177 is what the reads need; the deployed manifest carries 187 because `EXPECTED_INDEXES` — the list
+ * 177 is what the reads needed; the deployed manifest carried 187 because `EXPECTED_INDEXES` — the list
  * `PLAN-backend.md` §2.4 names by hand — adds 10 composites no current read asks for, and none of its 33
  * may be dropped.
+ *
+ * Delta measured 2026-11-03, when the P&L stopped summing `maintenance_logs.cost_piastres` (PLAN §13.28):
+ * one read shape goes away (578 walked, was 579) and with it one read-derived composite, so this policy
+ * now declares 176 and the manifest 186. The 10 §2.4 extras are unchanged — re-running this script over
+ * the pruned manifest kept 186 and added 0, which is what proves the removed entry came from a read and
+ * not from the floor.
  *
  * So the rule is: a query's equality clauses alone are served by index merging, which Google documents
  * ("queries with multiple equality (== or in) clauses and, optionally, an orderBy clause"), so declaring

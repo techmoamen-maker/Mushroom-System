@@ -266,8 +266,8 @@ describe('routes on the deployed Firestore adapter', () => {
   })
 
   it('serves the cycle P&L, every figure of which is a read over the seeded rows', async () => {
-    // `cycleAggregates` (`api/lib/aggregate.ts:96`) pages production, transactions, labour_entries,
-    // maintenance_logs and expenses by `created_at` behind one equality filter each; `listAll` forces
+    // `cycleAggregates` (`api/lib/aggregate.ts:90`) pages production, transactions, labour_entries
+    // and expenses by `created_at` behind one equality filter each; `listAll` forces
     // `sortField = rangeField ?? 'created_at'` (`api/lib/aggregate.ts:23`), so each of those needs a
     // [.., created_at] composite that the manifest does not carry.
     const { farm } = await firestoreFarm()

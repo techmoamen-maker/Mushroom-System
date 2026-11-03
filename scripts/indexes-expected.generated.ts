@@ -3,7 +3,7 @@
 // src/test/backend/p9/index-coverage.test.ts, which is what proves this set covers the API's reads.
 import type { IndexSpec } from './verify-rules'
 
-/** Every composite index `firestore.indexes.json` is expected to carry (187). */
+/** Every composite index `firestore.indexes.json` is expected to carry (186). */
 export const GENERATED_INDEXES: IndexSpec[] = [
   { collection: 'assets', fields: [f('asset_type', 'ASC'), f('created_at', 'ASC')] },
   { collection: 'assets', fields: [f('asset_type', 'ASC'), f('created_at', 'DESC')] },
@@ -114,7 +114,6 @@ export const GENERATED_INDEXES: IndexSpec[] = [
   { collection: 'labour_entries', fields: [f('employee_id', 'ASC'), f('work_date', 'DESC')] },
   { collection: 'maintenance_logs', fields: [f('asset_id', 'ASC'), f('performed_at', 'ASC')] },
   { collection: 'maintenance_logs', fields: [f('asset_id', 'ASC'), f('performed_at', 'DESC')] },
-  { collection: 'maintenance_logs', fields: [f('cycle_id', 'ASC'), f('created_at', 'ASC')] },
   { collection: 'operational_logs', fields: [f('chamber_id', 'ASC'), f('log_date', 'ASC')] },
   { collection: 'operational_logs', fields: [f('chamber_id', 'ASC'), f('log_date', 'DESC')] },
   { collection: 'operational_logs', fields: [f('cycle_id', 'ASC'), f('log_date', 'ASC')] },

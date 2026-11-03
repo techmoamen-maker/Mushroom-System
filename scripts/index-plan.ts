@@ -64,9 +64,7 @@ const DIRECT_READS: ReadonlyArray<{
     { field: 'cycle_id', op: '==', value: '4' }, { field: 'type', op: 'in', value: ['issue', 'waste'] } ] },
   { source: 'api/lib/aggregate.ts:142', collection: 'labour_entries', direction: 'asc', sort: 'created_at', wheres: [
     { field: 'cycle_id', op: '==', value: '4' } ] },
-  { source: 'api/lib/aggregate.ts:147', collection: 'maintenance_logs', direction: 'asc', sort: 'created_at', wheres: [
-    { field: 'cycle_id', op: '==', value: '4' } ] },
-  { source: 'api/lib/aggregate.ts:150', collection: 'expenses', direction: 'asc', sort: 'created_at', wheres: [
+  { source: 'api/lib/aggregate.ts:152', collection: 'expenses', direction: 'asc', sort: 'created_at', wheres: [
     { field: 'cycle_id', op: '==', value: '4' }, { field: 'expense_type', op: '==', value: 'maintenance' },
     { field: 'status', op: '==', value: 'approved' } ] },
   { source: 'api/lib/aggregate.ts:161', collection: 'expenses', direction: 'asc', sort: 'created_at', wheres: [
