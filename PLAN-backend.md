@@ -589,7 +589,7 @@ calling `POST /api/store` receives `410 LEGACY_STORE_RETIRED`.
 | `GET /chambers/:id/telemetry` | `telemetry.read` | `metric` (req), `from`, `to` (≤ 24 h), `bucket=5m\|15m\|1h`, `include_manual` | `{buckets:[{t,min,max,avg,count,manual_count}], limits}` | `RANGE_TOO_LARGE` 400 (> 24 h without `bucket`) |
 | `GET /chambers/by-code/:code` | `cycles.read` | — | chamber + active cycle (QR entry) | `NOT_FOUND` |
 | `GET /cycles/by-batch/:batchId` | `cycles.read` | — | cycle + quick-entry links | `NOT_FOUND` |
-| `GET /dashboard/kpis` | `reports.read` | `from`, `to` | revenue, expenses, profit, yield, per-cycle profit, break-even | `RANGE_TOO_LARGE` |
+| `GET /dashboard/kpis` | `reports.read` | `from`, `to` | revenue, expenses, margin, yield, per-cycle margin, break-even — `profit` here was renamed `margin_piastres` on 2026-11-03 (§13.29) | `RANGE_TOO_LARGE` |
 | `GET /reports/chambers` | `reports.read` | `from`, `to` | comparison + utilization + energy/keeper | — |
 | `GET /reports/waste` | `reports.read` | `from`, `to`, `category` | waste by cause (returns ∪ stock ∪ culls) | — |
 | `GET /reports/overhead-allocation` | `reports.financial` | `period` | pool, weights, per-chamber share | `PERIOD_INVALID` |
@@ -908,7 +908,7 @@ factor is invented** (§13.17).
 | Rent | `greenhouses.rent_amount_piastres` + `rent_period` | `divRound(monthly_rent × cycle_operating_days, 30)` — PRD §9.3 verbatim, where `monthly_rent` = `rent_amount` if period is monthly else `divRound(rent_amount, 12)` |
 | Utilities | `utility_readings` per chamber+period | chamber month amount × (cycle days ÷ 30), largest remainder |
 | Depreciation | `assets` straight line, chamber-scoped | `monthly_depreciation × cycle_days ÷ 30`; farm-level assets pooled by area-days |
-| Maintenance | `expenses` type `maintenance` + `maintenance_logs.cost_piastres` | direct sum |
+| Maintenance | `expenses` type `maintenance` **only** — `maintenance_logs.cost_piastres` is display, not money (**superseded 2026-11-03, §13.28**; the row originally read "`expenses` type `maintenance` + `maintenance_logs.cost_piastres`") | the approved ledger sum |
 
 `net profit = total sales − (materials + labour + rent allocation + utilities + depreciation + maintenance)`
 — PRD §14.3 verbatim. `total sales` = `Σ signedQty × unit_price` over non-return lines minus returns.
@@ -1278,7 +1278,7 @@ is left as a question to the user.
 | §15.3 Q5 | Partners take a profit share | Yes, by `share_bp`, report-only (Q6) | Payout is a manual expense |
 | §15.3 Q6 | `cycle_number` convention | Same as Q2 (13.7) | None |
 
-### 13.1–13.26 Deviations
+### 13.1–13.29 Deviations
 
 | # | Item | Default chosen | Why | Blast radius |
 |---|---|---|---|---|
@@ -1308,6 +1308,9 @@ is left as a question to the user.
 | 13.24 | Safety stock numbers (Q17) | Per-item input, seeded `null`; alerts only when set | No real numbers documented | No false alerts; operator must set them |
 | 13.25 | `src/firestore-service.ts` in Prompt 2's file list | **Not created** (API-only client) | A Firestore client service would contradict §4.5 | Frontend uses `src/lib/data/api-client.ts` |
 | 13.26 | Prompt directory name | Referenced as `"prompts "` (trailing space) | That is the real name | Anyone scripting paths must quote it |
+| 13.27 | **Backend is Convex**, not Firestore + Vercel serverless — the stack Prompt 1 §2 names "do not substitute", and Prompt 1 §9 HARD DON'Ts (`prd.md`, "Do not change the stack … without writing the reason into the deviations table") allows the change only on these terms | Convex functions on a Convex deployment; `api/lib/repo/sqlite.ts` is the local parity engine during the move | Owner decision 2026-11-03: the owner is not a technical operator, and Firebase made them do the steps by hand — console, service-account key, index deploys, rules deploys. The brief is that the agent owns backend, deployment and operations end to end, and Convex is the backend that can be driven from a CLI with no console open. The PRD weighed features, never operator cost. **Dexie stays** — Prompt 1 §2 "Device reality" and PRD §16.1 make offline-first a product requirement and Convex has no durable device cache | The transport under every route. The HTTP surface, the money engine, the 34 collections and the §14.3 P&L do not change. `firestore.rules` and `firestore.indexes.json` retire only once the Convex path passes the same behavior tests |
+| 13.28 | Maintenance pool source (§7.3 "direct sum" of `expenses` **plus** `maintenance_logs.cost_piastres`) | Approved `expenses` rows of type `maintenance` only; the log's `cost_piastres` is display, not money | Two sources with no key between them charge one workshop job twice — once when the farmer logs it, once when they pay for it. The log has no approval step (INV-9), no screen writes it, and the dashboard window already reads only the ledger, so one source also makes the two surfaces agree | `pools.maintenance` and `total_cost_piastres` drop by the log sum wherever a farm both logged and paid. Pinned by `src/test/backend/p8/maintenance-single-count.test.ts`; the manifest loses the one composite that served the removed read (187 → 186) |
+| 13.29 | Two answers to "profit" (PRD §14.3's P&L vs §14.1's KPI table) | Both kept, named apart: `net_profit_piastres` belongs to the P&L family alone, `/dashboard/kpis` answers `margin_piastres` | Owner decision 2026-11-03, option 3 of REVIEW-REPORT §13.5. The PRD defines both and they cannot be reconciled by arithmetic — the window subtracts only the approved ledger, the P&L absorbs rent, depreciation, utilities, labour and stock issues | One field rename plus the dashboard label and its hint. `src/test/backend/p8/profit-field-ownership.test.ts` refuses a second profit-shaped key anywhere in `api/` |
 
 ---
 

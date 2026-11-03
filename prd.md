@@ -1113,6 +1113,12 @@ its contents.
 - **Stack (do not substitute):** TypeScript · Vite · React 19 · Tailwind 4 · Firebase SDK 11
   (Firestore + Hosting) · Dexie 4 (IndexedDB offline cache) · Vercel serverless API (Express) ·
   Vitest 4 + Testing Library. Firestore is the system of record; Dexie is the cache.
+  - **Superseded on 2026-11-03 by the owner — the backend is Convex.** The reason is recorded in
+    `PLAN-backend.md` §13.27 and `REVIEW-REPORT.md` §14.2: Firebase asked the owner, who is not
+    technical, to do console trips, key handling, index deploys and rules deploys by hand, and the
+    brief is that the agent owns backend, deployment and operations end to end. Everything above
+    except the storage/transport layer stands, **Dexie included** — the "Device reality" bullet
+    above and §16.1 make offline-first a requirement, and Convex caches nothing on the device.
 - **Data language:** field names stay English `snake_case`, enum values stay English, human-readable
   strings are Arabic, timestamps are ISO-8601 UTC, and the farm timezone (`Africa/Cairo`) is a
   display concern only.

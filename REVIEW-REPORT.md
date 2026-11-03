@@ -3,7 +3,9 @@
 Prompt 7/8 (Reviewing · Plan Mode) · read-only review · 2026-10-29
 
 > **This is the review as it stood on 2026-10-29.** §11 re-measured it after the fix wave, and
-> **§13 is the current state (2026-11-02)**. Where §0–§10 say "no git repository", "no
+> **§14 is the current state (2026-11-03)**: P1-10 is decided and implemented, and Convex is the chosen
+> backend. §13 was the current state on 2026-11-02 and remains the record of the rules and index work.
+> Where §0–§10 say "no git repository", "no
 > `firebase-tools`", "`firebase.json` = hosting only", "zero tests on `FirestoreRepo`", or "no index
 > coverage test", read §13 — those facts changed. §12's gate numbers (6 reds, 33 composites, rules
 > UNVERIFIED) are superseded: the manifest was regenerated and the rules were run against the emulator.
@@ -659,6 +661,7 @@ timeout, no `any` cast, no new dependency.
 ### 13.4 Open after this wave, with owners
 
 1. **The two profit definitions (P1-10) — the user's decision, written up in §13.5. Nobody has picked.**
+   **Decided 2026-11-03: option 3, plus the maintenance sub-decision. Implemented and gated in §14.1.**
 2. **Index coverage is unconfirmed by any engine.** Owner: whoever runs a real deployment (Prompt 8/8, with
    approval). Ask again with `scripts/verify-indexes-runtime.ts`; if the emulator ever grows enforcement,
    its exit 2 becomes a replay of the 579 shapes.
@@ -677,6 +680,10 @@ timeout, no `any` cast, no new dependency.
    storage engine is mid-migration. This wave committed none of those files.
 
 ### 13.5 P1-10, the two profit definitions — options, and a recommendation
+
+> **Decided 2026-11-03 by the owner: option 3, and the maintenance sub-decision resolved toward the
+> ledger.** §14.1 records the implementation and its proofs. The options and the arithmetic stay here
+> because this is the reasoning of record, not a stub.
 
 The app computes "profit" twice, in two files, from two different cost sets, and both answers are
 reachable from the UI.
@@ -733,6 +740,7 @@ What still keeps it from shipping, in order of weight:
 1. **P1-10 is an open product decision** (§13.5). The app shows the farmer two different answers to "did
    I make money" under the same word. Choosing is the user's call, not a test's, and shipping before it
    picks one ships a known ambiguity in the one number the whole product exists to produce (PRD R15).
+   **Closed 2026-11-03 — the owner picked option 3; §14.1 has the code, the tests and the mutations.**
 2. **Nothing in the index manifest has been confirmed by a real Firestore** (§13.2). The emulator gives no
    verdict, the `__name__` case is unmodelled, and the whole reason this wave regenerated the file is that
    unindexed reads fail with `FAILED_PRECONDITION` in production and the client outbox retries them
@@ -743,5 +751,93 @@ What still keeps it from shipping, in order of weight:
    here, and neither has ever been exercised against the real project.
 
 `08-push-release.md` stays unstarted: it pushes, and pushing is the user's call.
+
+---
+
+## 14. Owner decisions of 2026-11-03 — P1-10 closed, Convex chosen
+
+§13.6 left the release blocked on a product decision and on a half-finished migration. Both are now
+decided by the owner, in writing, and the first of them is implemented.
+
+### 14.1 P1-10 is decided: option 3, and maintenance is charged once
+
+**The rename.** `GET /dashboard/kpis` answers `margin_piastres` — top level and per cycle
+(`api/routes/reports.ts`, the `sendData` at the end of the KPI handler) — and `net_profit_piastres`
+is left to the two reports that come out of `pnl()` (`api/routes/reports.ts` P&L and performance).
+The client follows: `DashboardKpis` (`src/hooks/api.ts`), the card and its new `hint`
+(`src/screens/Dashboard.tsx`), and `COPY.dash.margin` / `marginHint` (`src/lib/i18n.ts`), so the
+farmer reads *الهامش النقدي — الإيرادات − المصروفات المعتمدة في الفترة* where the P&L reads صافي الربح.
+Five test fixtures that named the old key were updated in the same commit; nothing was loosened.
+
+**The double count.** The maintenance pool no longer adds `maintenance_logs.cost_piastres` on top of
+the approved `maintenance` expense rows (`api/lib/aggregate.ts`). The ledger won: it is the only
+maintenance surface with an approval (INV-9), the only one a screen writes (`src/screens/Expenses.tsx`
+— there is no maintenance-log screen anywhere in `src/screens/`), and the one the window already
+sums, so the two surfaces now agree on that cost by construction instead of by luck.
+`maintenance_logs` stays what PRD §7 asks for — the maintenance *schedule* (`prd.md:223`), and its
+`cost_piastres` is display, not money. PLAN §7.3 asked for a direct sum of both; **PLAN §13.28**
+records the deviation, next to §13.29 for the rename and §13.27 for the backend.
+
+**Proof, measured on the committed tree, not argued.** Two new files:
+
+| Test | What it can fail on |
+|---|---|
+| `src/test/backend/p8/profit-field-ownership.test.ts` (4 cases) | a `profit` key anywhere in the KPI body (walked recursively, so the per-cycle entries are covered too); the two surfaces disagreeing on the shared 70 000; a second profit-shaped key in `api/**` — the case walks the source and asserts `net_profit_piastres` is computed exactly once, in `pnl()`, and forwarded untouched everywhere else |
+| `src/test/backend/p8/maintenance-single-count.test.ts` (5 cases) | a log alone entering the pool; a job both logged and paid entering it twice; the pool escaping `total_cost_piastres`; a pending row getting in; the performance report disagreeing with the P&L |
+
+**Mutation-revert, run both times.** Reverting the rename (`margin_piastres:` → `profit_piastres:`)
+turns **3 of the 4** ownership cases red — `expected [ 'from', 'to', …(6) ] to include
+'margin_piastres'` twice and `expected [ 'net_profit_piastres', …(1) ] to deeply equal
+[ 'net_profit_piastres' ]`. Reverting the aggregate fix turns **4 of the 5** maintenance cases red
+with the arithmetic the defect described: a 30 000 log alone answers `30000`, and one 70 000 job that
+is both logged and paid answers `170000` (30 000 + 70 000 + 70 000). Both files were restored
+`cmp`-identical afterwards.
+
+**Index consequence.** The removed read was the only thing asking Firestore for
+`[maintenance_logs, cycle_id, created_at ASC]`, so the manifest lost it: 187 → **186** composites.
+`npx tsx scripts/generate-indexes.ts` reports `reads walked: 578, declarations tried: 631, indexes now
+declared: 186 (186 kept + 0 added)` — the `0 added` is what proves the pruned entry came from a read
+and not from the PLAN §2.4 floor, so the 10 floor extras are unchanged. Regenerating twice in a row
+leaves both emitted files byte-identical.
+
+### 14.2 The backend is Convex, and this is the reason
+
+The PRD names the stack at `prd.md:1113` as "do not substitute" and Prompt 1 §9 HARD DON'Ts (the bullet
+that reads "Do not change the stack … without writing the reason into the deviations table") allows
+the change only with the reason written down. The reason, in the owner's words:
+**Firebase required too many manual steps from an owner who is not technical and needs the agent to own
+the whole backend, deployment and operations end to end.** Console trips, a service-account key, index
+deploys and rules deploys are all operator work; Convex is driven from a CLI. Recorded as
+**PLAN §13.27**.
+
+What that decision does *not* touch: `prd.md:1111` and §16.1 make offline-first a product requirement,
+and Convex persists nothing on the device, so **Dexie and the outbox stay** — the cache, the queue, and
+the replay-on-reconnect contract are unchanged by this migration. The money rules (INV-1…INV-9), the
+34 collections, the HTTP surface the client speaks, and the §14.3 P&L definition carry over as the
+acceptance criteria for the Convex path. `firestore.rules` and `firestore.indexes.json` retire only once
+that path passes the behavior tests this report has been using, and that removal will be its own commit.
+
+### 14.3 Gate, re-measured on the committed tree
+
+| Command | Result |
+|---|---|
+| `npm run lint` | exit **0** |
+| `npm test` | **82 files, 712 tests, all green** (34.25 s) — the 703 of §13.6 plus the 9 new cases |
+| `npm run verify-rules` | exit **0** — `rules: 34 collections deny-all + catch-all — STATIC OK` / `indexes: 186 composites present` |
+| `npx tsx scripts/generate-indexes.ts` | idempotent, `186 kept + 0 added` |
+
+### 14.4 What this section does not prove
+
+1. **Nothing here is deployed.** No Firebase write, no Convex deploy, no push. The rules verdict is still
+   §13.1's: this file's policy is enforced by an emulator on `demo-test`, not by a production project.
+2. **The index manifest is still unconfirmed by a real Firestore**, and the emulator still gives no
+   verdict (§13.2, `scripts/verify-indexes-runtime.ts` exits 2 by design).
+3. `scripts/index-plan.ts` **transcribes** the API's reads by hand — `p9/index-coverage.test.ts` proves
+   the manifest covers that transcription, not that the transcription matches the code. Deleting the
+   `maintenance_logs` read made that gap concrete: nothing in the gate went red when the read disappeared
+   from `api/lib/aggregate.ts`, and only the manual edit to `index-plan.ts` kept the two in step. Owner:
+   backend lead. A source-parsing check, or the real-engine replay §13.2 names, would close it.
+4. **The Convex + SQLite migration is the open work**, and it lives in this tree uncommitted. §13.4
+   item 5 stands until it is finished, gated, and either committed or backed out.
 
 
