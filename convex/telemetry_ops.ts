@@ -1,0 +1,742 @@
+import { v } from 'convex/values'
+import { internalMutation, internalQuery } from './_generated/server'
+import type { MutationCtx } from './_generated/server'
+import { activeCycleForChamber, listAll, phaseLimitsForCycle } from './lib/aggregate'
+import { diffChanges, writeAudit } from './lib/audit'
+import { completeDoc, findRowByAppId, genericDb, withoutSystemFields, type GenericDb } from './lib/db'
+import { newId, sha256Hex } from './lib/crypto'
+import {
+  authenticateDevice,
+  devicePepper,
+  generateDeviceKey,
+  hashDeviceKey,
+} from './lib/device_auth'
+import { ApiError } from './lib/errors'
+import { parseWriteBody } from './lib/fields'
+import { requirePermission, requireOwner, type AuthUser } from './lib/guards'
+import { withIdempotency } from './lib/idempotency'
+import { divRound } from './lib/money'
+import { deviceConfig } from './lib/resources'
+import type { ResourceConfig } from './lib/fields'
+import { guard, resultValidator } from './lib/result'
+import { SENSOR_METRICS, SENSOR_UNIT_BY_METRIC } from '../src/lib/data/schema/conventions'
+import type { UserRole } from './lib/constants'
+
+type SensorMetric = (typeof SENSOR_METRICS)[number]
+
+const MAX_READINGS = 200
+const MAX_RANGE_MS = 24 * 60 * 60 * 1000
+
+const roleValidator = v.union(
+  v.literal('owner'),
+  v.literal('supervisor'),
+  v.literal('harvesting_lead'),
+  v.literal('storekeeper'),
+  v.literal('accountant'),
+)
+
+const outcomeValidator = v.object({
+  status: v.number(),
+  body: v.any(),
+  replayed: v.boolean(),
+})
+
+const BANDS: Record<SensorMetric, { min: number; max: number }> = {
+  compost_temp: { min: -20_000, max: 60_000 },
+  air_temp: { min: -20_000, max: 60_000 },
+  humidity: { min: 0, max: 100_000 },
+  co2: { min: 0, max: 10_000_000 },
+  fan_speed: { min: 0, max: 3_000_000 },
+}
+
+const CHART_BUCKETS = {
+  '5m': 5 * 60 * 1000,
+  '15m': 15 * 60 * 1000,
+  '1h': 60 * 60 * 1000,
+} as const
+
+interface PreparedReading {
+  metric: SensorMetric
+  depth_cm: number | null
+  value_milli: number
+  unit: string
+  recorded_at: string
+  quality: 'ok' | 'suspect' | 'out_of_range'
+}
+
+function authFrom(args: { userId: string; role: string }): AuthUser {
+  return { id: args.userId, name: '', role: args.role as UserRole, permissions: [] }
+}
+
+function isSensorMetric(value: unknown): value is SensorMetric {
+  return typeof value === 'string' && (SENSOR_METRICS as readonly string[]).includes(value)
+}
+
+function prepareReading(raw: unknown, now: Date): PreparedReading | { error: string } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { error: 'VALIDATION_FAILED' }
+  }
+  const reading = raw as Record<string, unknown>
+  if (!isSensorMetric(reading['metric'])) {
+    return { error: 'VALIDATION_FAILED' }
+  }
+  const depth = reading['depth_cm']
+  if (
+    depth !== undefined &&
+    (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 0 || depth > 200)
+  ) {
+    return { error: 'VALIDATION_FAILED' }
+  }
+  const value = reading['value_milli']
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    return { error: 'VALIDATION_FAILED' }
+  }
+  const recordedRaw = reading['recorded_at']
+  if (typeof recordedRaw !== 'string' || recordedRaw.length === 0) {
+    return { error: 'VALIDATION_FAILED' }
+  }
+  if (reading['metric'] === 'compost_temp' && depth === undefined) {
+    return { error: 'DEPTH_REQUIRED' }
+  }
+  const recordedAt = Date.parse(recordedRaw)
+  if (Number.isNaN(recordedAt)) {
+    return { error: 'VALIDATION_FAILED' }
+  }
+  const band = BANDS[reading['metric']]
+  const outOfRange = value < band.min || value > band.max
+  const skew = Math.abs(now.getTime() - recordedAt) > 10 * 60 * 1000
+  return {
+    metric: reading['metric'],
+    depth_cm: reading['metric'] === 'compost_temp' ? ((depth as number | undefined) ?? null) : null,
+    value_milli: value,
+    unit: SENSOR_UNIT_BY_METRIC[reading['metric']],
+    recorded_at: new Date(recordedAt).toISOString(),
+    quality: outOfRange ? 'out_of_range' : skew ? 'suspect' : 'ok',
+  }
+}
+
+function readingId(deviceId: string, reading: PreparedReading): string {
+  return sha256Hex(
+    `${deviceId}|${reading.metric}|${reading.depth_cm ?? ''}|${reading.recorded_at}`,
+  )
+}
+
+async function enforceIngestRateLimit(
+  ctx: MutationCtx,
+  key: string,
+  limit: number,
+  windowMs: number,
+): Promise<void> {
+  const now = Date.now()
+  const db = genericDb(ctx)
+  const row = await findRowByAppId(db, 'rate_limits', key)
+  const hits =
+    row === null
+      ? []
+      : ((row.doc['hits'] as number[] | undefined) ?? []).filter((at) => at > now - windowMs)
+  if (hits.length >= limit) {
+    const oldest = hits[0] ?? now
+    throw ApiError.make('RATE_LIMITED', {
+      retry_after_ms: Math.max(0, oldest + windowMs - now),
+    })
+  }
+  hits.push(now)
+  if (row === null) {
+    await db.insert('rate_limits', {
+      id: key,
+      hits,
+      updated_at: new Date(now).toISOString(),
+    })
+  } else {
+    await db.patch('rate_limits', row.docId, {
+      hits,
+      updated_at: new Date(now).toISOString(),
+    })
+  }
+}
+
+async function requireOwnerRole(args: { userId: string; role: string }): Promise<AuthUser> {
+  const auth = authFrom(args)
+  requirePermission(auth, 'masterdata.write')
+  requireOwner(auth)
+  return auth
+}
+
+async function requireChamber(db: GenericDb, chamberId: string): Promise<void> {
+  const rows = await listAll(db, 'greenhouses', [
+    { field: 'id', op: '==', value: chamberId },
+  ])
+  if (rows.length === 0) {
+    throw ApiError.make('NOT_FOUND', { field: 'chamber_id' })
+  }
+}
+
+function deviceResponse(
+  doc: Record<string, unknown>,
+  key: string,
+): Record<string, unknown> {
+  return { ...withoutSystemFields(doc), device_key: key, key_hash: '[server-only]' }
+}
+
+export const createDevice = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    body: v.any(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = await requireOwnerRole(args)
+      if (devicePepper() === null) {
+        throw ApiError.make('INTERNAL', { field: 'DEVICE_KEY_PEPPER' })
+      }
+      const data = parseWriteBody(deviceConfig as ResourceConfig, args.body, 'create')
+      const db = genericDb(ctx)
+      await requireChamber(db, String(data['chamber_id']))
+      const key = generateDeviceKey()
+      const id = newId()
+      const nowIso = new Date().toISOString()
+      const stored = {
+        ...completeDoc('devices', {
+          ...data,
+          key_hash: hashDeviceKey(key, devicePepper() as string),
+          last_seen_at: null,
+        }),
+        id,
+        created_at: nowIso,
+        created_by: auth.id,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: 1,
+        deleted_at: null,
+      }
+      await db.insert('devices', stored)
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'create',
+        collection: 'devices',
+        docId: id,
+        changes: diffChanges(null, { ...data, key_hash: '[redacted]' }),
+        correlationId: args.correlationId,
+      })
+      return {
+        status: 201,
+        body: { data: deviceResponse(stored, key) },
+        replayed: false,
+      }
+    })
+  },
+})
+
+export const rotateDeviceKey = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    id: v.string(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = await requireOwnerRole(args)
+      if (devicePepper() === null) {
+        throw ApiError.make('INTERNAL', { field: 'DEVICE_KEY_PEPPER' })
+      }
+      const key = generateDeviceKey()
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'devices', args.id)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc
+      if (current['deleted_at'] !== null && current['deleted_at'] !== undefined) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const nowIso = new Date().toISOString()
+      const currentRev = typeof current['rev'] === 'number' ? current['rev'] : 1
+      const next = {
+        ...current,
+        key_hash: hashDeviceKey(key, devicePepper() as string),
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: currentRev + 1,
+      }
+      await db.patch('devices', row.docId, {
+        key_hash: next.key_hash,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: next.rev,
+      })
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'update',
+        collection: 'devices',
+        docId: args.id,
+        changes: { key_hash: { from: '[redacted]', to: '[redacted]' } },
+        correlationId: args.correlationId,
+      })
+      return {
+        status: 200,
+        body: { data: deviceResponse(next, key) },
+        replayed: false,
+      }
+    })
+  },
+})
+
+export const patchDevice = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    id: v.string(),
+    body: v.any(),
+    expectedRev: v.number(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = await requireOwnerRole(args)
+      const patch = parseWriteBody(deviceConfig as ResourceConfig, args.body, 'update')
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'devices', args.id)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc
+      if (current['deleted_at'] !== null && current['deleted_at'] !== undefined) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      if (current['rev'] !== args.expectedRev) {
+        throw ApiError.make('CONFLICT_VERSION', {
+          expected: current['rev'],
+          provided: args.expectedRev,
+        })
+      }
+      const nowIso = new Date().toISOString()
+      const next: Record<string, unknown> = {
+        ...current,
+        ...patch,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: args.expectedRev + 1,
+      }
+      await db.patch('devices', row.docId, {
+        ...patch,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: args.expectedRev + 1,
+      })
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'update',
+        collection: 'devices',
+        docId: args.id,
+        changes: diffChanges(current, next, Object.keys(patch)),
+        correlationId: args.correlationId,
+      })
+      return {
+        status: 200,
+        body: {
+          data: {
+            ...withoutSystemFields(next),
+            key_hash: next['key_hash'] === null ? null : '[server-only]',
+          },
+        },
+        replayed: false,
+      }
+    })
+  },
+})
+
+export const deleteDevice = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    id: v.string(),
+    expectedRev: v.number(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = await requireOwnerRole(args)
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'devices', args.id)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc
+      if (current['deleted_at'] !== null && current['deleted_at'] !== undefined) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      if (current['rev'] !== args.expectedRev) {
+        throw ApiError.make('CONFLICT_VERSION', {
+          expected: current['rev'],
+          provided: args.expectedRev,
+        })
+      }
+      const nowIso = new Date().toISOString()
+      await db.patch('devices', row.docId, {
+        deleted_at: nowIso,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: args.expectedRev + 1,
+      })
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'delete',
+        collection: 'devices',
+        docId: args.id,
+        correlationId: args.correlationId,
+      })
+      return { status: 204, body: null, replayed: false }
+    })
+  },
+})
+
+export const ingest = internalMutation({
+  args: {
+    deviceKey: v.union(v.string(), v.null()),
+    body: v.any(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(v.object({ accepted: v.number(), rejected: v.array(v.any()) })),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const db = genericDb(ctx)
+      const device = await authenticateDevice(db, args.deviceKey)
+      await enforceIngestRateLimit(ctx, sha256Hex(`ingest:${device.id}`), 120, 60_000)
+      const body = args.body
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const readings = (body as Record<string, unknown>)['readings']
+      if (!Array.isArray(readings) || readings.length < 1 || readings.length > MAX_READINGS) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const now = new Date()
+      const batchId = newId()
+      const rejected: Array<{ index: number; code: string }> = []
+      const prepared: Array<{ index: number; reading: PreparedReading }> = []
+      readings.forEach((raw, index) => {
+        const result = prepareReading(raw, now)
+        if ('error' in result) {
+          rejected.push({ index, code: result.error })
+        } else {
+          prepared.push({ index, reading: result })
+        }
+      })
+      const cycle = await activeCycleForChamber(db, String(device['chamber_id']))
+      const cycleId = cycle === null ? null : String(cycle['id'])
+      let accepted = 0
+      for (const { index, reading } of prepared) {
+        const id = readingId(device.id, reading)
+        const existing = await findRowByAppId(db, 'sensor_readings', id)
+        if (existing !== null) {
+          rejected.push({ index, code: 'DUPLICATE' })
+          continue
+        }
+        const data = completeDoc('sensor_readings', {
+          chamber_id: device['chamber_id'],
+          cycle_id: cycleId,
+          metric: reading.metric,
+          depth_cm: reading.depth_cm,
+          value_milli: reading.value_milli,
+          unit: reading.unit,
+          source: 'device',
+          is_manual_override: false,
+          device_id: device.id,
+          recorded_at: reading.recorded_at,
+          received_at: now.toISOString(),
+          quality: reading.quality,
+          ingest_batch_id: batchId,
+        })
+        await db.insert('sensor_readings', {
+          ...data,
+          id,
+          created_at: now.toISOString(),
+          created_by: device.id,
+        })
+        accepted += 1
+      }
+      await writeAudit(ctx, {
+        at: now.toISOString(),
+        actor: `device:${device.id}`,
+        action: 'device_ingest',
+        collection: 'sensor_readings',
+        docId: batchId,
+        changes: { accepted: { from: null, to: accepted } },
+        result: rejected.length > 0 ? 'failed' : 'ok',
+        correlationId: args.correlationId,
+      })
+      return { accepted, rejected }
+    })
+  },
+})
+
+export const manualReading = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    body: v.any(),
+    idempotencyKey: v.union(v.string(), v.null()),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = authFrom(args)
+      requirePermission(auth, 'telemetry.manual')
+      const body = args.body
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const record = body as Record<string, unknown>
+      const chamberId = record['chamber_id']
+      if (typeof chamberId !== 'string' || chamberId.length === 0) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const cycleIdInput = record['cycle_id']
+      if (cycleIdInput !== undefined && (typeof cycleIdInput !== 'string' || cycleIdInput.length === 0)) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const prepared = prepareReading(record, new Date())
+      if ('error' in prepared) {
+        throw ApiError.make('VALIDATION_FAILED', { reason: prepared.error })
+      }
+      const db = genericDb(ctx)
+      return await withIdempotency(
+        ctx,
+        args.idempotencyKey,
+        args.body,
+        async () => {
+          await requireChamber(db, chamberId)
+          const cycle =
+            typeof cycleIdInput === 'string'
+              ? { id: cycleIdInput }
+              : await activeCycleForChamber(db, chamberId)
+          const cycleId = cycle === null ? null : String(cycle['id'])
+          const id = newId()
+          const nowIso = new Date().toISOString()
+          const data = completeDoc('sensor_readings', {
+            chamber_id: chamberId,
+            cycle_id: cycleId,
+            metric: prepared.metric,
+            depth_cm: prepared.depth_cm,
+            value_milli: prepared.value_milli,
+            unit: prepared.unit,
+            source: 'manual',
+            is_manual_override: true,
+            device_id: null,
+            recorded_at: prepared.recorded_at,
+            received_at: nowIso,
+            quality: prepared.quality,
+            ingest_batch_id: newId(),
+          })
+          const doc = {
+            ...data,
+            id,
+            created_at: nowIso,
+            created_by: auth.id,
+          }
+          await db.insert('sensor_readings', doc)
+          await writeAudit(ctx, {
+            at: nowIso,
+            actor: auth.id,
+            action: 'create',
+            collection: 'sensor_readings',
+            docId: id,
+            changes: diffChanges(null, data),
+            correlationId: args.correlationId,
+          })
+          return {
+            status: 201,
+            body: { data: { ...doc, id } },
+            replayed: false,
+          }
+        },
+        args.correlationId,
+      )
+    })
+  },
+})
+
+export const chart = internalQuery({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    chamberId: v.string(),
+    metric: v.string(),
+    from: v.string(),
+    to: v.string(),
+    bucket: v.union(v.string(), v.null()),
+    includeManual: v.boolean(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      requirePermission(authFrom(args), 'telemetry.read')
+      if (!isSensorMetric(args.metric)) {
+        throw ApiError.make('VALIDATION_FAILED', { field: 'metric' })
+      }
+      const from = Date.parse(args.from)
+      const to = Date.parse(args.to)
+      if (Number.isNaN(from) || Number.isNaN(to) || to <= from) {
+        throw ApiError.make('VALIDATION_FAILED', { field: 'from' })
+      }
+      if (to - from > MAX_RANGE_MS) {
+        throw ApiError.make('RANGE_TOO_LARGE', { max_hours: 24 })
+      }
+      const bucketName = args.bucket ?? '1h'
+      if (!(bucketName in CHART_BUCKETS)) {
+        throw ApiError.make('VALIDATION_FAILED', { field: 'bucket' })
+      }
+      const bucketMs = CHART_BUCKETS[bucketName as keyof typeof CHART_BUCKETS]
+      if (Math.ceil((to - from) / bucketMs) > 288) {
+        throw ApiError.make('VALIDATION_FAILED', { field: 'bucket', max: 288 })
+      }
+      const db = genericDb(ctx)
+      const readings = await listAll(db, 'sensor_readings', [
+        { field: 'chamber_id', op: '==', value: args.chamberId },
+        { field: 'metric', op: '==', value: args.metric },
+        { field: 'recorded_at', op: '>=', value: new Date(from).toISOString() },
+        { field: 'recorded_at', op: '<=', value: new Date(to).toISOString() },
+      ])
+      const buckets = new Map<
+        number,
+        { min: number; max: number; sum: number; count: number; manual: number }
+      >()
+      for (const reading of readings) {
+        if (!args.includeManual && reading['is_manual_override'] === true) {
+          continue
+        }
+        const value = typeof reading['value_milli'] === 'number' ? reading['value_milli'] : 0
+        const ts = Date.parse(String(reading['recorded_at']))
+        if (Number.isNaN(ts)) {
+          continue
+        }
+        const bucketStart = Math.floor(ts / bucketMs) * bucketMs
+        const bucket = buckets.get(bucketStart) ?? {
+          min: value,
+          max: value,
+          sum: 0,
+          count: 0,
+          manual: 0,
+        }
+        bucket.min = Math.min(bucket.min, value)
+        bucket.max = Math.max(bucket.max, value)
+        bucket.sum += value
+        bucket.count += 1
+        if (reading['is_manual_override'] === true) {
+          bucket.manual += 1
+        }
+        buckets.set(bucketStart, bucket)
+      }
+      const out = [...buckets.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .slice(0, 288)
+        .map(([start, bucket]) => ({
+          t: new Date(start).toISOString(),
+          min: bucket.min,
+          max: bucket.max,
+          avg: divRound(bucket.sum, bucket.count),
+          count: bucket.count,
+          manual_count: bucket.manual,
+        }))
+      const cycle = await activeCycleForChamber(db, args.chamberId)
+      const limits = await phaseLimitsForCycle(db, cycle === null ? null : String(cycle['id']))
+      return { status: 200, body: { buckets: out, limits }, replayed: false }
+    })
+  },
+})
+
+export const alerts = internalQuery({
+  args: { userId: v.string(), role: roleValidator },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      requirePermission(authFrom(args), 'alerts.read')
+      const db = genericDb(ctx)
+      const chambers = await listAll(db, 'greenhouses', [])
+      chambers.sort((a, b) => String(a['created_at']).localeCompare(String(b['created_at'])))
+      const out: Array<Record<string, unknown>> = []
+      for (const chamber of chambers.slice(0, 200)) {
+        const chamberId = String(chamber['id'])
+        const cycle = await activeCycleForChamber(db, chamberId)
+        if (cycle === null) {
+          continue
+        }
+        const cycleId = String(cycle['id'])
+        for (const metric of ['air_temp', 'humidity', 'co2'] as const) {
+          const manualRows = await listAll(db, 'sensor_readings', [
+            { field: 'chamber_id', op: '==', value: chamberId },
+            { field: 'metric', op: '==', value: metric },
+            { field: 'is_manual_override', op: '==', value: true },
+          ])
+          manualRows.sort((a, b) =>
+            String(b['recorded_at']).localeCompare(String(a['recorded_at'])),
+          )
+          const latestManual = manualRows[0]
+          if (latestManual !== undefined) {
+            out.push({
+              type: 'manual_override_present',
+              chamber_id: chamberId,
+              metric,
+              value_milli: latestManual['value_milli'],
+              recorded_at: latestManual['recorded_at'],
+            })
+          }
+        }
+        const limits = await phaseLimitsForCycle(db, cycleId)
+        if (limits === null) {
+          continue
+        }
+        for (const metric of ['air_temp', 'humidity', 'co2'] as const) {
+          const rows = await listAll(db, 'sensor_readings', [
+            { field: 'chamber_id', op: '==', value: chamberId },
+            { field: 'metric', op: '==', value: metric },
+            { field: 'is_manual_override', op: '==', value: false },
+          ])
+          rows.sort((a, b) => String(b['recorded_at']).localeCompare(String(a['recorded_at'])))
+          if (rows.length < 2) {
+            continue
+          }
+          const values = rows
+            .slice(0, 2)
+            .map((row) => (typeof row['value_milli'] === 'number' ? row['value_milli'] : 0))
+          const min =
+            metric === 'air_temp'
+              ? limits.air_temp_min_milli
+              : metric === 'humidity'
+                ? limits.humidity_min_milli
+                : null
+          const max =
+            metric === 'air_temp'
+              ? limits.air_temp_max_milli
+              : metric === 'humidity'
+                ? limits.humidity_max_milli
+                : limits.co2_max_milli
+          const outside = (value: number): boolean =>
+            (min !== null && value < min) || (max !== null && value > max)
+          if (values.every(outside)) {
+            out.push({
+              type: 'env_deviation',
+              chamber_id: chamberId,
+              metric,
+              values,
+              limits: { min, max },
+            })
+          }
+        }
+      }
+      return { status: 200, body: { data: out }, replayed: false }
+    })
+  },
+})

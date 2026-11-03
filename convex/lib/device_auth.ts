@@ -1,0 +1,75 @@
+import { constantTimeEqual, hexToBytesSafe, randomHex, sha256Hex } from './crypto'
+import { ApiError } from './errors'
+import type { GenericDb } from './db'
+
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+export const MAX_DEVICE_SCAN = 4000
+
+/** 32-character opaque key from 20 random bytes (base32, no padding). */
+export function generateDeviceKey(): string {
+  const bytes = hexToBytesSafe(randomHex(20)) ?? new Uint8Array(20)
+  let bits = 0
+  let value = 0
+  let out = ''
+  for (const byte of bytes) {
+    value = (value << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      out += BASE32_ALPHABET[(value >>> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  return out
+}
+
+export function hashDeviceKey(key: string, pepper: string): string {
+  return sha256Hex(`${pepper}:${key}`)
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  const left = hexToBytesSafe(a)
+  const right = hexToBytesSafe(b)
+  if (left === null || right === null) {
+    return false
+  }
+  return constantTimeEqual(left, right)
+}
+
+export function devicePepper(): string | null {
+  const value = process.env.DEVICE_KEY_PEPPER
+  return value === undefined || value.trim() === '' ? null : value
+}
+
+export interface DeviceRow extends Record<string, unknown> {
+  id: string
+}
+
+export async function authenticateDevice(
+  db: GenericDb,
+  presentedKey: string | null,
+): Promise<DeviceRow> {
+  const pepper = devicePepper()
+  if (pepper === null) {
+    throw ApiError.make('INTERNAL', {
+      field: 'DEVICE_KEY_PEPPER',
+      reason: 'DEVICE_KEY_PEPPER is not configured',
+    })
+  }
+  if (presentedKey === null || presentedKey.trim() === '') {
+    throw ApiError.make('DEVICE_UNAUTHORIZED')
+  }
+  const presented = hashDeviceKey(presentedKey.trim(), pepper)
+  const rows = (await db.query('devices').take(MAX_DEVICE_SCAN)) as DeviceRow[]
+  const device = rows.find(
+    (row) =>
+      row['key_hash'] === presented &&
+      row['is_active'] === true &&
+      (row['deleted_at'] === null || row['deleted_at'] === undefined),
+  )
+  if (device !== undefined && typeof device['key_hash'] === 'string') {
+    if (safeEqualHex(presented, device['key_hash'])) {
+      return device
+    }
+  }
+  throw ApiError.make('DEVICE_UNAUTHORIZED')
+}

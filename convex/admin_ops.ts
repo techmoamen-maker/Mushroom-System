@@ -1,0 +1,356 @@
+import { v } from 'convex/values'
+import { internalMutation, internalQuery } from './_generated/server'
+import { diffChanges, writeAudit } from './lib/audit'
+import { completeDoc, findRowByAppId, genericDb, withoutSystemFields } from './lib/db'
+import { listAll } from './lib/aggregate'
+import { ApiError } from './lib/errors'
+import { storedFieldsFor } from './lib/crud'
+import { allocateNumericId, requirePermission, type AuthUser } from './lib/guards'
+import { guard, resultValidator } from './lib/result'
+import type { UserRole } from './lib/constants'
+
+const roleValidator = v.union(
+  v.literal('owner'),
+  v.literal('supervisor'),
+  v.literal('harvesting_lead'),
+  v.literal('storekeeper'),
+  v.literal('accountant'),
+)
+
+const USER_ROLES = ['owner', 'supervisor', 'harvesting_lead', 'storekeeper', 'accountant'] as const
+
+const SETTING_KEYS = ['app', 'approval_limits', 'thresholds', 'allocation'] as const
+
+const outcomeValidator = v.object({
+  status: v.number(),
+  body: v.any(),
+  replayed: v.boolean(),
+})
+
+function authFrom(args: { userId: string; role: string }): AuthUser {
+  return { id: args.userId, name: '', role: args.role as UserRole, permissions: [] }
+}
+
+function withoutPinHash(doc: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...doc }
+  delete out['pin_hash']
+  return out
+}
+
+async function findLiveSettings(
+  db: ReturnType<typeof genericDb>,
+  key: string,
+): Promise<Record<string, unknown> | null> {
+  const found = await db
+    .query('settings')
+    .withIndex('by_app_id', (q: any) => q.eq('id', key))
+    .first()
+  return (found as Record<string, unknown> | null) ?? null
+}
+
+export const listUsers = internalQuery({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    roleFilter: v.union(v.string(), v.null()),
+    isActive: v.union(v.boolean(), v.null()),
+  },
+  returns: resultValidator(v.object({ data: v.array(v.any()), next_cursor: v.null() })),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      requirePermission(authFrom(args), 'users.manage')
+      const db = genericDb(ctx)
+      const filters: Array<{ field: string; op: '=='; value: unknown }> = []
+      if (args.roleFilter !== null) {
+        filters.push({ field: 'role', op: '==', value: args.roleFilter })
+      }
+      if (args.isActive !== null) {
+        filters.push({ field: 'is_active', op: '==', value: args.isActive })
+      }
+      const rows = await listAll(db, 'users', filters)
+      rows.sort((a, b) => String(a['created_at']).localeCompare(String(b['created_at'])))
+      const data = rows.slice(0, 200).map((row) => withoutSystemFields(withoutPinHash(row)))
+      return { data, next_cursor: null }
+    })
+  },
+})
+
+export const insertUser = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    data: v.object({
+      name: v.string(),
+      role: v.string(),
+      pin_hash: v.string(),
+      is_active: v.boolean(),
+      last_login_at: v.null(),
+      failed_attempts: v.number(),
+      locked_until: v.null(),
+      color: v.string(),
+    }),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = authFrom(args)
+      requirePermission(auth, 'users.manage')
+      const db = genericDb(ctx)
+      const id = await allocateNumericId(ctx, 'users')
+      const nowIso = new Date().toISOString()
+      const doc = {
+        ...completeDoc('users', { ...args.data }),
+        id,
+        ...storedFieldsFor('users', auth.id, nowIso),
+      }
+      await db.insert('users', doc)
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'create',
+        collection: 'users',
+        docId: id,
+        changes: diffChanges(null, args.data as unknown as Record<string, unknown>),
+        correlationId: args.correlationId,
+      })
+      return {
+        status: 201,
+        body: { data: withoutSystemFields(withoutPinHash(doc)) },
+        replayed: false,
+      }
+    })
+  },
+})
+
+export const patchUser = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    id: v.string(),
+    body: v.any(),
+    expectedRev: v.number(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = authFrom(args)
+      requirePermission(auth, 'users.manage')
+      if (typeof args.body !== 'object' || args.body === null || Array.isArray(args.body)) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const body = args.body as Record<string, unknown>
+      const patch: Record<string, unknown> = {}
+      if (body['name'] !== undefined) {
+        if (typeof body['name'] !== 'string' || body['name'].length < 1 || body['name'].length > 120) {
+          throw ApiError.make('VALIDATION_FAILED')
+        }
+        patch['name'] = body['name']
+      }
+      if (body['role'] !== undefined) {
+        if (typeof body['role'] !== 'string' || !USER_ROLES.includes(body['role'] as UserRole)) {
+          throw ApiError.make('VALIDATION_FAILED')
+        }
+        patch['role'] = body['role']
+      }
+      if (body['is_active'] !== undefined) {
+        if (typeof body['is_active'] !== 'boolean') {
+          throw ApiError.make('VALIDATION_FAILED')
+        }
+        patch['is_active'] = body['is_active']
+      }
+      if (body['color'] !== undefined) {
+        if (typeof body['color'] !== 'string' || !/^[0-9A-Fa-f]{6}$/.test(body['color'])) {
+          throw ApiError.make('VALIDATION_FAILED')
+        }
+        patch['color'] = body['color'].toUpperCase()
+      }
+      if (Object.keys(patch).length === 0) {
+        throw ApiError.make('VALIDATION_FAILED', { reason: 'empty patch' })
+      }
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'users', args.id)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc
+      if (current['deleted_at'] !== null && current['deleted_at'] !== undefined) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      if (args.id === auth.id && patch['is_active'] === false) {
+        throw ApiError.make('FORBIDDEN', { reason: 'cannot deactivate yourself' })
+      }
+      if (current['rev'] !== args.expectedRev) {
+        throw ApiError.make('CONFLICT_VERSION', {
+          expected: current['rev'],
+          provided: args.expectedRev,
+        })
+      }
+      const nowIso = new Date().toISOString()
+      const next = {
+        ...patch,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: args.expectedRev + 1,
+      }
+      await db.patch('users', row.docId, next)
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'update',
+        collection: 'users',
+        docId: args.id,
+        changes: diffChanges(current, { ...current, ...patch }, Object.keys(patch)),
+        correlationId: args.correlationId,
+      })
+      return {
+        status: 200,
+        body: {
+          data: withoutSystemFields(withoutPinHash({ ...current, ...patch, ...next })),
+        },
+        replayed: false,
+      }
+    })
+  },
+})
+
+export const deleteUser = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    id: v.string(),
+    expectedRev: v.number(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = authFrom(args)
+      requirePermission(auth, 'users.manage')
+      if (args.id === auth.id) {
+        throw ApiError.make('FORBIDDEN', { reason: 'cannot delete yourself' })
+      }
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'users', args.id)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc
+      if (current['deleted_at'] !== null && current['deleted_at'] !== undefined) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      if (current['rev'] !== args.expectedRev) {
+        throw ApiError.make('CONFLICT_VERSION', {
+          expected: current['rev'],
+          provided: args.expectedRev,
+        })
+      }
+      const nowIso = new Date().toISOString()
+      await db.patch('users', row.docId, {
+        deleted_at: nowIso,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: args.expectedRev + 1,
+      })
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'delete',
+        collection: 'users',
+        docId: args.id,
+        correlationId: args.correlationId,
+      })
+      return { status: 204, body: null, replayed: false }
+    })
+  },
+})
+
+export const getSettings = internalQuery({
+  args: { userId: v.string(), role: roleValidator },
+  returns: resultValidator(v.object({ status: v.number(), body: v.any(), replayed: v.boolean() })),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      requirePermission(authFrom(args), 'users.manage')
+      const db = genericDb(ctx)
+      const out: Record<string, unknown> = {}
+      for (const key of SETTING_KEYS) {
+        const doc = await findLiveSettings(db, key)
+        if (doc !== null) {
+          if (key === 'thresholds') {
+            const flat = (doc['thresholds'] as Record<string, unknown> | undefined) ?? {}
+            out[key] = { ...flat, id: key, rev: doc['rev'] ?? 0 }
+          } else {
+            out[key] = withoutSystemFields({ ...doc, id: key })
+          }
+        }
+      }
+      return { status: 200, body: { data: out }, replayed: false }
+    })
+  },
+})
+
+export const patchSettings = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    key: v.string(),
+    body: v.any(),
+    expectedRev: v.number(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = authFrom(args)
+      requirePermission(auth, 'users.manage')
+      if (!(SETTING_KEYS as readonly string[]).includes(args.key)) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      if (typeof args.body !== 'object' || args.body === null || Array.isArray(args.body)) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const patch = { ...(args.body as Record<string, unknown>) }
+      delete patch['id']
+      const isThresholds = args.key === 'thresholds'
+      const fields: Record<string, unknown> = isThresholds ? { thresholds: patch } : patch
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'settings', args.key)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc
+      if (current['rev'] !== args.expectedRev) {
+        throw ApiError.make('CONFLICT_VERSION', {
+          expected: current['rev'],
+          provided: args.expectedRev,
+        })
+      }
+      const nowIso = new Date().toISOString()
+      const next = {
+        ...fields,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: args.expectedRev + 1,
+      }
+      await db.patch('settings', row.docId, next)
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'update',
+        collection: 'settings',
+        docId: args.key,
+        changes: diffChanges(current, { ...current, ...fields }, Object.keys(fields)),
+        correlationId: args.correlationId,
+      })
+      const updated = isThresholds
+        ? { ...patch, id: args.key, rev: next.rev }
+        : withoutSystemFields({ ...current, ...fields, ...next, id: args.key })
+      return {
+        status: 200,
+        body: { data: updated },
+        replayed: false,
+      }
+    })
+  },
+})
