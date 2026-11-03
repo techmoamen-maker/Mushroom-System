@@ -88,9 +88,10 @@ export function DashboardScreen(): React.JSX.Element {
           <StatCard title={COPY.dash.revenue} value={moneyEgp(data.revenue_piastres)} />
           <StatCard title={COPY.dash.expenses} value={moneyEgp(data.expenses_piastres)} />
           <StatCard
-            title={COPY.dash.profit}
-            value={moneyEgp(data.profit_piastres)}
-            tone={data.profit_piastres < 0 ? 'negative' : 'neutral'}
+            title={COPY.dash.margin}
+            hint={COPY.dash.marginHint}
+            value={moneyEgp(data.margin_piastres)}
+            tone={data.margin_piastres < 0 ? 'negative' : 'neutral'}
           />
           <StatCard title={COPY.dash.netWeight} hint={COPY.common.kg} value={kgFromGrams(data.net_weight_g)} />
           <StatCard

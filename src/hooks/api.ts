@@ -56,10 +56,10 @@ export interface DashboardKpis {
   to: string
   revenue_piastres: number
   expenses_piastres: number
-  profit_piastres: number
+  margin_piastres: number
   net_weight_g: number
   be_bp: number | null
-  cycles: Array<{ cycle_id: string; revenue_piastres: number; expenses_piastres: number; profit_piastres: number }>
+  cycles: Array<{ cycle_id: string; revenue_piastres: number; expenses_piastres: number; margin_piastres: number }>
 }
 
 export type EnvAlert =

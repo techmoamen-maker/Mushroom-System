@@ -103,8 +103,8 @@ export const KPIS = {
   to: '2026-10-24',
   revenue_piastres: 120000,
   expenses_piastres: 45000,
-  profit_piastres: 75000,
+  margin_piastres: 75000,
   net_weight_g: 31500,
   be_bp: 4200,
-  cycles: [{ cycle_id: '4', revenue_piastres: 120000, expenses_piastres: 45000, profit_piastres: 75000 }],
+  cycles: [{ cycle_id: '4', revenue_piastres: 120000, expenses_piastres: 45000, margin_piastres: 75000 }],
 }

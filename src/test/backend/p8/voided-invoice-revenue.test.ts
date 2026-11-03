@@ -25,7 +25,7 @@ interface PlBody {
 }
 interface KpiBody {
   revenue_piastres: number
-  profit_piastres: number
+  margin_piastres: number
 }
 
 const MATERIALS = 400000

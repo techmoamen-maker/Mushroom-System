@@ -337,9 +337,9 @@ describe('P6 — overhead allocation', () => {
   it('serves dashboard KPIs without writes', async () => {
     const res = await api('/dashboard/kpis?from=2026-10-01T00:00:00.000Z&to=2026-10-31T23:59:59.000Z')
     expect(res.status).toBe(200)
-    const body = (res.body as { data: { revenue_piastres: number; profit_piastres: number } }).data
+    const body = (res.body as { data: { revenue_piastres: number; margin_piastres: number } }).data
     expect(body.revenue_piastres).toBe(2000000)
-    expect(body.profit_piastres).toBe(2000000)
+    expect(body.margin_piastres).toBe(2000000)
     expect(writes).toBe(0)
   })
 })
