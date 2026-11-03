@@ -1,0 +1,32 @@
+import { apportionLargestRemainder } from './money'
+
+export interface AllocationRecipient {
+  id: string
+  weight: number
+}
+
+export interface AllocationResult {
+  pool_piastres: number
+  total_weight: number
+  unallocated_piastres: number
+  shares: Array<{ id: string; weight: number; share_piastres: number }>
+}
+
+/** Splits one integer pool by largest remainder; zero weight leaves it unallocated. */
+export function allocatePool(
+  poolPiastres: number,
+  recipients: readonly AllocationRecipient[],
+): AllocationResult {
+  const weights = recipients.map((recipient) => Math.max(0, Math.trunc(recipient.weight)))
+  const { shares, unallocated } = apportionLargestRemainder(poolPiastres, weights)
+  return {
+    pool_piastres: poolPiastres,
+    total_weight: weights.reduce((sum, weight) => sum + weight, 0),
+    unallocated_piastres: unallocated,
+    shares: recipients.map((recipient, index) => ({
+      id: recipient.id,
+      weight: weights[index] ?? 0,
+      share_piastres: shares[index] ?? 0,
+    })),
+  }
+}
