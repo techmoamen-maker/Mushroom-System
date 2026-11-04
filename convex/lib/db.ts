@@ -96,7 +96,9 @@ const NULLABLE_DEFAULTS: Partial<Record<CollectionName, readonly string[]>> = {
 }
 
 const REQUIRED_DEFAULTS: Partial<Record<CollectionName, Record<string, unknown>>> = {
-  // The route does not require these, but the stored document is not valid without them.
+  // The stored document is not valid without these. `parseWriteBody` already refuses a POST that omits
+  // a field named in `config.required`, so what reaches here is a writer that does not go through it:
+  // `seed.ts`, the ops modules, and `allocated_from`, which no route requires.
   expenses: { status: 'draft', allocated_from: 'direct' },
   production: { qty_unit: 'kg' },
 }
