@@ -1,9 +1,13 @@
 import { divRound } from './money'
-import { matchesFilter, scanAll, type GenericDb, type WhereFilter } from './db'
+import { matchesFilter, rowsForFilters, type GenericDb, type WhereFilter } from './db'
 
 /**
- * Read-path aggregation over Convex tables. The scan is complete (`lib/db.ts:scanAll`), so a cycle's
- * totals never depend on how many rows the table happens to hold.
+ * Read-path aggregation over Convex tables.
+ *
+ * The row set is complete either way: `lib/db.ts:rowsForFilters` asks `convex/schema.ts` for an index
+ * range when one can carry these filters, and falls back to the whole-table scan when none can, so a
+ * cycle's totals never depend on how many rows the table happens to hold. Rows come back in scan order,
+ * which is what the report code's output arrays are keyed off.
  */
 export type AggregateRow = Record<string, unknown> & { id: string }
 
@@ -12,7 +16,7 @@ export async function listAll(
   collection: string,
   filters: WhereFilter[],
 ): Promise<AggregateRow[]> {
-  const rows = (await scanAll(db, collection)) as AggregateRow[]
+  const rows = (await rowsForFilters(db, collection, filters)) as AggregateRow[]
   return rows.filter((row) => {
     if (row['deleted_at'] !== null && row['deleted_at'] !== undefined) {
       return false

@@ -2,6 +2,7 @@ import type { QueryCtx } from '../_generated/server'
 import type { CollectionName } from '../../src/lib/data/schema'
 import type { ResourceConfig, WhereOp } from './fields'
 import { ApiError } from './errors'
+import { planRead } from './index_plan'
 import { base64urlToUtf8, utf8ToBase64url } from './crypto'
 
 export interface WhereFilter {
@@ -250,7 +251,8 @@ export interface ListPage {
 /**
  * Every row of one table, `_id` order. Deliberately uncapped: a bounded scan turns "more rows than the
  * cap" into a short answer that looks complete, and for a money report a wrong total is worse than a
- * slow one. Narrowing these scans with `withIndex` is the scale follow-up.
+ * slow one. Reads that carry filters go through `rowsForFilters` instead, which asks the database for
+ * an index range when `convex/schema.ts` declares one that can serve them.
  */
 export async function scanAll(db: GenericDb, collection: string): Promise<AnyDoc[]> {
   const rows: AnyDoc[] = []
@@ -261,7 +263,67 @@ export async function scanAll(db: GenericDb, collection: string): Promise<AnyDoc
 }
 
 /**
- * Keyset list over one table. The scan is complete and the ordering is stable; filtered lists stay
+ * The part of Convex's `IndexRangeBuilder` a pushed term uses
+ * (docs.convex.dev/api/interfaces/server.IndexRangeBuilder): equality terms first, in index field order,
+ * then at most one lower and one upper bound on the next field. `index_plan.ts` builds terms in exactly
+ * that shape, and `convex-test` rejects anything else with the same error a deployment gives.
+ */
+interface IndexRangeBuilderLike {
+  eq(field: string, value: unknown): IndexRangeBuilderLike
+  gt(field: string, value: unknown): IndexRangeBuilderLike
+  gte(field: string, value: unknown): IndexRangeBuilderLike
+  lt(field: string, value: unknown): IndexRangeBuilderLike
+  lte(field: string, value: unknown): IndexRangeBuilderLike
+}
+
+/**
+ * The rows one read has to look at, in the order `scanAll` would have handed them back.
+ *
+ * `convex/lib/index_plan.ts` decides the source. When a declared index can carry part of the filter set
+ * the database is asked for exactly that range, and the rows it returns are a superset of the rows the
+ * filters keep: `plan.residual` lists what the range did not cover, and every caller in this file still
+ * applies the whole filter set, so the answer is the one the full scan gave, only read cheaper. When no
+ * index can serve the filters this *is* `scanAll`, on purpose and with a reason (`planRead` returns
+ * `{kind:'scan', reason}`), rather than an accident.
+ *
+ * An index would answer in `(index fields, _creationTime, _id)` order. Callers of `listDocuments` sort
+ * afterwards and so do not care, but `listAll` hands its row order straight to report code whose output
+ * arrays follow it (`reports_ops.ts:dashboardKpis` cycles, `chambersReport` chambers, `wasteReport`
+ * categories). Restoring the scan order here keeps every one of those arrays exactly where it was.
+ */
+export async function rowsForFilters(
+  db: GenericDb,
+  collection: string,
+  filters: readonly WhereFilter[],
+): Promise<AnyDoc[]> {
+  const plan = planRead(collection, filters)
+  if (plan.kind === 'scan') {
+    return await scanAll(db, collection)
+  }
+  const query = db.query(collection).withIndex(plan.index, (q: IndexRangeBuilderLike) => {
+    let range = q
+    for (const term of plan.terms) {
+      range = range[term.op](term.field, term.value)
+    }
+    return range
+  })
+  const rows: AnyDoc[] = []
+  for await (const row of query as AsyncIterable<AnyDoc>) {
+    rows.push(row)
+  }
+  return rows.sort((a, b) => {
+    const left = a as Record<string, unknown>
+    const right = b as Record<string, unknown>
+    const byTime = Number(left['_creationTime']) - Number(right['_creationTime'])
+    if (byTime !== 0) {
+      return byTime
+    }
+    return String(left['_id']) < String(right['_id']) ? -1 : 1
+  })
+}
+
+/**
+ * Keyset list over one table. The read is complete and the ordering is stable; filtered lists stay
  * correct because the cursor is the last row of the page, not an offset.
  */
 export async function listDocuments(
@@ -269,7 +331,9 @@ export async function listDocuments(
   collection: CollectionName,
   options: ListOptions,
 ): Promise<ListPage> {
-  const rows = (await scanAll(db, collection)) as Array<Record<string, unknown>>
+  const rows = (await rowsForFilters(db, collection, options.filters)) as Array<
+    Record<string, unknown>
+  >
   const filtered = rows.filter((row) => {
     if (!options.includeDeleted && row['deleted_at'] !== null && row['deleted_at'] !== undefined) {
       return false
