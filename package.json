@@ -21,7 +21,9 @@
     "convex:dev": "convex dev",
     "convex:push": "convex dev --once",
     "convex:seed": "convex run seed_node:run '{}'",
-    "convex:test": "vitest run src/test/backend/p10"
+    "convex:test": "vitest run src/test/backend/p10",
+    "test:e2e": "env VITE_CONVEX_SITE_URL= vite build && playwright test",
+    "test:e2e:no-webkit": "env VITE_CONVEX_SITE_URL= vite build && playwright test --project=chromium --project=firefox"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
