@@ -16,3 +16,8 @@ vite.*.timestamp-*
 
 # local SQLite database (SqliteRepo)
 data/
+
+# Playwright artifacts (src/test/e2e)
+test-results/
+playwright-report/
+blob-report/
