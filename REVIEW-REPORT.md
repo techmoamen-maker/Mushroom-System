@@ -236,6 +236,11 @@ there are grep gates for `localStorage`, physical-direction utilities, float mon
 
 ## 9. Not reviewed / unverified
 
+> **Read §15 first.** This table is the state at the P0 review, before the §12–§14 test waves and before
+> the Convex migration. Its "no Java / no firebase-tools" row is stale (openjdk is installed and the rules
+> emulator runs `RUNTIME OK` — §13.2), and its "live deploy" row is answered by §15.3–§15.4 for the
+> development deployment. What is still unverified today is listed there, in one place.
+
 | Area | Why | Risk carried |
 |---|---|---|
 | Real browser / RTL rendering | No Playwright/Cypress installed; no dev server started in this read-only review | CSS/layout regressions, bidi isolation and touch targets are verified only by static gates and jsdom |
@@ -839,5 +844,186 @@ that path passes the behavior tests this report has been using, and that removal
    backend lead. A source-parsing check, or the real-engine replay §13.2 names, would close it.
 4. **The Convex + SQLite migration is the open work**, and it lives in this tree uncommitted. §13.4
    item 5 stands until it is finished, gated, and either committed or backed out.
+   *(Closed 2026-11-04: committed as the seven commits of §15.1, gated in §15.2, and pushed to the
+   development deployment in §15.3. Read §15 for the current state; items 1–3 above still stand for the
+   Firestore path.)*
+
+## 15. The Convex migration finished and run on a real deployment — measured 2026-11-04
+
+§14.4 item 4 is closed. The `convex/` port is committed, it passes every gate in this repo, and it is no
+longer only an in-memory object: the current tree is pushed to the **development** deployment and answers
+over its own HTTP surface. What follows is only what was run and read today; everything that could not be
+run here is in §15.7 and is labelled UNVERIFIED.
+
+### 15.1 What is in the tree, as seven separately revertible commits
+
+| Commit | It contains |
+|---|---|
+| `429256f` | the credential-less local server kept on one SQLite file (`api/lib/repo/sqlite.ts`) — the parity engine while the move is checked |
+| `17bbbb6` | the `convex/` backend itself: **36 source files, 10 774 lines**, `convex/schema.ts` (724 lines) with **35 tables and 106 declared indexes**, the `convex/http.ts` router that serves the same `/api/*` surface the client already speaks, and the §14 decisions applied inside it |
+| `a111470` | `src/test/backend/p10/` — the Convex twin of the p8 route tests, driven through `convex-test` + `t.fetch` over that router |
+| `09d1ded` | `p10/offline-outbox-convex.test.ts` — PRD §16.1 against Convex (10 cases, §15.5) |
+| `8c0a509` | the last deployment blocker: the `convex-test` module glob had to become a test file (§15.3) |
+| `7d2bb59` | the client may be built against a named deployment (`apiBaseUrl()` + `VITE_CONVEX_SITE_URL`), with the test environment pinned so no test can reach one |
+| `51a322b` | `convex:dev / convex:push / convex:seed / convex:test` in `package.json` and a `convex/README.md` that says which one does what |
+
+Recorded as deviations **§13.30** (schema-declared indexes replace the rules + index manifests — nothing
+to deploy in a console), **§13.31** (the base URL is a build-time switch, pinned to `''` under test) and
+**§13.32** (why a `.test.ts` file lives inside `convex/`) in `PLAN-backend.md`.
+
+### 15.2 The gate, re-measured on this committed tree
+
+| Command | Result, read from the run |
+|---|---|
+| `npm run lint` | exit **0** (`tsc --noEmit`, which typechecks `convex/` too) |
+| `npm test` | **89 files, 793 tests, all passed**, 29.96 s, exit 0 |
+| `npm run verify-rules` | exit **0** — `rules: 34 collections deny-all + catch-all — STATIC OK`, `indexes: 186 composites present` (the Firestore path's own gate, still standing) |
+| `npm run convex:test` | exit **0** — **6 files, 76 tests** |
+| `npm run build` | exit **0** — `✓ built in 7.71s`; the bundle exists, which is all this proves (see §15.7 item 2) |
+
+Where the 793 sit, counted straight out of the per-file lines of that run:
+
+| Suite | Files | Tests |
+|---|---|---|
+| Convex (`src/test/backend/p10/`) | 6 | 76 |
+| Express/Firestore path (`api/`, `scripts/`, `src/test/backend/` except p10) | 46 | 353 |
+| Client / UI | 37 | 364 |
+
+That split is also why §15.6 says the Firestore files cannot retire yet.
+
+### 15.3 It deploys, and the one defect that stopped it
+
+`npx convex dev --once` — target printed by the CLI itself:
+`[Development] techmoamen:mushroom-system:dev/momen-2 (dev) → https://tame-lemming-550.convex.cloud`.
+No `--prod`, no production flag, and nothing was passed to any other deployment all session.
+
+```
+✔ 09:59:25 Convex functions ready! (7.12s)      push exit = 0
+```
+
+Before `8c0a509` the same command failed with `Failed to analyze _test_modules.js: Uncaught TypeError:
+import.meta unsupported`. The reason is structural: `convex-test` needs the module map of `convex/`, and
+`import.meta.glob` resolves relative to the file that declares it, so the map has to live inside `convex/`
+— but a non-test file there is *deployed*, and a deployed module has no `import.meta`. The fix is the
+filename: `convex/_test_modules.test.ts`, whose glob also excludes `**/*.test.ts(x)`, so the deployment
+skips it and nothing deployable imports it. The push above is the proof, not the argument. `git status`
+after the push is empty — regenerated codegen came back byte-identical.
+
+### 15.4 All 27 sync collections run on the deployment, indexes included
+
+`SYNC_COLLECTIONS` (`src/lib/data/sync.ts:20-48`) has **27** entries. Each was read on the dev deployment
+through the same function the router calls, with the oldest cursor and a small page:
+
+```
+npx convex run data:sync '{"userId":"1","role":"owner","collection":"<c>",
+  "since":"1970-01-01T00:00:00.000Z","cursor":null,"limit":2,"nowIso":"…"}'
+→ pass=27 fail=0
+```
+
+All 27 returned `server_time` — greenhouses, varieties, partners, suppliers, customers, price_list_items,
+employees, assets, maintenance_logs, cycles, chamber_phase_history, operational_logs, production,
+waste_logs, inventory_items, inventory_movements, invoices, transactions, payments, expenses, petty_cash,
+petty_cash_transfers, labour_entries, payroll_entries, utility_readings, sensor_readings, audit_log.
+
+This is the check the p10 suite cannot do. `convex/lib/db.ts:331-344` picks the index **by name at
+runtime** (`by_updated_at` or `by_created_at`), so a collection whose table is missing that index throws
+only on a real deployment; `convex-test` builds its indexes from the same schema object in memory and
+cannot tell the two apart. The 27 OKs are the evidence that the `syncIndexes()` declarations
+(`convex/schema.ts:29-33`) reached the deployment.
+
+Three more readings from the same deployment, all through the CLI:
+
+| Check | Result |
+|---|---|
+| `npx convex run seed_node:run '{}'` (second time) | `{skipped: 14, written: 0}` — seeding the dev deployment twice writes nothing twice |
+| health insights, last 72 h | `insights: []` — "No issues found. The deployment is healthy over the last 72 hours." |
+| failure logs (`status: failure`) | zero entries |
+
+And the two owner decisions are visible in the deployed answers, not just in source:
+`reports_ops:dashboardKpis` returned `"margin_piastres": 0` with **no** `profit`-shaped key anywhere in the
+body (checked over four windows: July, August, September, October 2026 — all zero, because the seeded
+fixture carries no approved money in them), while `reports_ops:cyclePl` for cycle 4 returned
+`net_profit_piastres` and `total_cost_piastres`. The only non-seeded rows on the deployment are four
+`expenses` documents created and soft-deleted during earlier probes today (`deleted_at` 07:45–07:48); they
+still appear in `/api/sync/expenses` because sync deliberately includes tombstones so a device drops a row
+the server deleted.
+
+### 15.5 PRD §16.1 holds against Convex, and four mutations prove the tests bite
+
+`p10/offline-outbox-convex.test.ts` is 10 cases over the **real** stack: `MushroomDb` on fake-indexeddb,
+the real `ApiClient`, the real `enqueueWrite`/`flushOutbox`/`pullCollection`, and the real Convex router
+via `convex-test`. The bridge is a `fetchImpl`, not a stub client — every request goes through
+`convex/http.ts` and every response comes from a Convex function.
+
+Each mutation is one shipped line made wrong, then restored from a byte copy (`cmp` clean, tree clean):
+
+| Mutation | Turned exactly this red |
+|---|---|
+| M1 — a flushed row is not deleted (`outbox.ts`, success path) | `× delivers the queued write on reconnect, exactly once, and the server keeps it` |
+| M2 — a retry mints a fresh idempotency key instead of the stored one | `× reuses the stored idempotency key on every retry, so a 5xx cannot double-post` |
+| M3 — the client ignores `VITE_CONVEX_SITE_URL` | `× points at the Convex site router and never doubles the slash`, `× keeps a path prefix the deployment is served behind`, `× sends its sync request to the Convex site, not to the proxy` |
+| M4 — Convex skips the stored idempotent answer and re-runs the write (`convex/lib/idempotency.ts:34`) | `× replays the same idempotency key on the server as the same answer, not a second row` |
+
+M1 and M4 are the two halves of the replay contract: the client must send a queued write once
+(`sent` grows by 1, the second flush adds nothing), and even if it arrives twice the server must answer the
+same document. The queue survives the offline window, keeps its key across a retry, and a pull does not
+clobber an unsent edit (`note: 'typed-offline'` survives the pull and lands after the flush).
+
+§14.1's two mutation runs (the rename revert, the aggregate revert) stand as written there; these four are
+the Convex-side additions.
+
+### 15.6 The Firestore files are **not** retired, and that is the honest call
+
+Step 6 retired `firestore.rules` / `firestore.indexes.json` only "once the Convex version passes the same
+behavior tests". It does not yet: the Convex port has **6 files / 76 tests** against the Express path's
+**46 files / 353 tests**. p10 covers the money and offline invariants that were asked of this session
+(maintenance single count, profit-field ownership, sync coverage for all 27 collections, the offline
+outbox, the expenses lifecycle, transfers) and nothing more. Deleting the rules manifest now would trade a
+353-case oracle for a 76-case one and leave the release with no way to re-derive the answer. Both files
+stay, still gated (`verify-rules` exit 0, `186 composites`), and their removal remains its own future
+commit with §13.27's parity sentence satisfied.
+
+### 15.7 What this section does not prove — UNVERIFIED
+
+1. **Production does not exist for this backend.** Everything above is the development deployment. No
+   `--prod`, no production key, no production `SESSION_SECRET`. A real farm's data has never been in it;
+   it holds the 14-document fixture plus four deleted tombstones.
+2. **No browser has ever run this app against Convex.** `npm run build` compiles and `tsc` typechecks, but
+   there is no Playwright/Cypress in this repo and no browser was driven: the service worker, the manifest,
+   the install path, and whether IndexedDB really keeps the outbox across a reload or a process kill are
+   **UNVERIFIED at browser level**. §15.5 proves the same contract at the module boundary.
+3. **Parity is partial**, as §15.6 says: 76 Convex cases against 353 Express cases. The Convex port's
+   report surface is the routes p10 actually exercises plus the special routes in
+   `convex/special_routes.ts`; the rest of the Express suite's cases (bulk imports, per-screen report
+   arithmetic, the 100k tests) have no Convex twin.
+4. **Scale is unproven and the code says so.** Every list and report read goes through `scanAll`
+   (`convex/lib/db.ts:250-261`, whose own comment calls `withIndex` "the scale follow-up") — correct at any
+   size, a full table walk per read. Only the sync path and a handful of `by_app_id` lookups use an index,
+   so 106 declared indexes are mostly future capacity, not present behaviour. 14 documents is not a farm.
+5. **`SESSION_SECRET` on a fresh deployment is not automatic**: `convex/lib/token.ts` throws `INTERNAL`
+   without 32+ characters, so a deployment without the env var returns 500 on `/auth/login`. Verified only
+   as the failure mode, never as a working production secret.
+6. **`ai-diagnose.test.tsx` is load-sensitive and was never fixed.** It measures a 4-second toast TTL
+   (`src/hooks/runtime.ts:153`) against wall clock; earlier today one full run had it red on a loaded
+   machine, and every run since — including this one — has had it green. The mechanism is known, the
+   assertion is untouched, and on a different machine it can still move.
+7. **iOS/Safari is untested** (no Apple hardware here): WebKit's storage eviction and service-worker
+   behaviour under memory pressure are exactly where an offline-first app breaks quietly.
+8. **The §14.4 index-plan transcription gap still stands** for the Firestore manifest: `index-plan.ts`
+   transcribes the API's reads by hand, so `p9/index-coverage.test.ts` proves coverage of the transcription,
+   not of the code. It does not affect the Convex path — Convex has no manifest to transcribe.
+9. **Nothing was pushed to git** and no PR, issue or message was created. All seven commits are local on
+   `migrate-to-convex`.
+
+### 15.8 Next steps, in order
+
+1. Port the remaining Express behavior cases to p10 until the two suites answer the same questions
+   (~353 cases today vs 76); that is the only gate between this tree and retiring the two Firestore files.
+2. Add the browser-level offline proof: a service worker round-trip with the network cut mid-write, then a
+   reload — the one requirement (§16.1) this machine cannot currently demonstrate.
+3. Give `scanAll` reads an index where the row counts make it matter, before the first real season of data.
+4. Production: `npx convex deploy` after setting `SESSION_SECRET`, with hosting for the SPA and
+   `VITE_CONVEX_SITE_URL` in the build. Owner approval for each of those, as they leave this machine.
+
 
 
