@@ -563,7 +563,7 @@ export const expenseConfig: ResourceConfig = {
     note: textOrNull(1000),
     receipt_url: textOrNull(500),
   },
-  required: ['cycle_id', 'expense_type', 'amount_piastres', 'occurred_at', 'payment_method'],
+  required: ['cycle_id', 'expense_type', 'amount_piastres', 'occurred_at', 'payment_method', 'status'],
   filters: {
     cycle_id: { field: 'cycle_id', op: '==' },
     status: { field: 'status', op: '==' },
