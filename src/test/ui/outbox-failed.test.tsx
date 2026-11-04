@@ -37,6 +37,10 @@ function mount(server: MockServer, tag: string): Runtime {
     pullIntervalMs: 60_000,
     now: () => clock,
   })
+  // A queue only drains inside a session: pumping without one would answer 401 and park every write as
+  // failed, which is why the offline client waits for the sign-in. This screen is reached by a signed-in
+  // farmer whose server keeps failing, so the runtime is given the session it would have.
+  runtime.setToken('session-token')
   setRuntime(runtime)
   return runtime
 }
