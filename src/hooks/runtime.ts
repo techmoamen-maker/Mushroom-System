@@ -264,6 +264,13 @@ export class Runtime {
     if (this.pumping) {
       return
     }
+    // A cold open lands on `/lock` with a durable queue and no token, and the flush timer runs from the
+    // shell. An unauthenticated write is answered 401, which `isPermanentFailure` treats as permanent, so
+    // pumping without a session would roll back and park every queued write before the farmer signs in.
+    // The queue waits for the session instead: `setToken` pulls, and the timer drains right after.
+    if (!this.api.hasToken()) {
+      return
+    }
     this.pumping = true
     try {
       for (;;) {
