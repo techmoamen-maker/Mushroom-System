@@ -1,6 +1,6 @@
 import { convexTest } from 'convex-test'
 import schema from '../../../../convex/schema'
-import { modules } from '../../../../convex/_test_modules'
+import { modules } from '../../../../convex/_test_modules.test'
 import { internal } from '../../../../convex/_generated/api'
 import { documentedSaltFor, hashPin } from '../../../../api/lib/pin'
 
