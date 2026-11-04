@@ -1,9 +1,9 @@
 import { constantTimeEqual, hexToBytesSafe, randomHex, sha256Hex } from './crypto'
+import { rowsForFilters } from './db'
 import { ApiError } from './errors'
 import type { GenericDb } from './db'
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-export const MAX_DEVICE_SCAN = 4000
 
 /** 32-character opaque key from 20 random bytes (base32, no padding). */
 export function generateDeviceKey(): string {
@@ -59,7 +59,12 @@ export async function authenticateDevice(
     throw ApiError.make('DEVICE_UNAUTHORIZED')
   }
   const presented = hashDeviceKey(presentedKey.trim(), pepper)
-  const rows = (await db.query('devices').take(MAX_DEVICE_SCAN)) as DeviceRow[]
+  // The hash is the selective predicate, so ask the schema's `by_key_hash` index for it — the answer a
+  // probe gets must not depend on how many sensors the farm owns. `is_active` and `deleted_at` are
+  // narrowed below because they are not what makes this row the right one.
+  const rows = (await rowsForFilters(db, 'devices', [
+    { field: 'key_hash', op: '==', value: presented },
+  ])) as DeviceRow[]
   const device = rows.find(
     (row) =>
       row['key_hash'] === presented &&

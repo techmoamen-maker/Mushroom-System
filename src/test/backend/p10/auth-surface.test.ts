@@ -23,8 +23,9 @@ import {
  * 2. **A PIN never lands in a record.** `convex/lib/audit.ts:4` redacts by key name, and the change-PIN
  *    path (`convex/auth_node.ts:245` → `convex/auth.ts:471`) is the only writer of `pin_hash` after the
  *    seed.
- * 3. **The device lane authenticates, at any farm size.** `convex/lib/device_auth.ts:62` looks the probe
- *    up by scanning the table, so the pin here is "a valid key is not refused because the farm grew".
+ * 3. **The device lane authenticates, at any farm size.** `convex/lib/device_auth.ts:65` reads the probe
+ *    through the `by_key_hash` index, so the pin here is "a valid key is not refused because the farm
+ *    grew" — it was written against the bounded `take(4000)` scan that read is replacing.
  *
  * Three porting notes, none of which hides a rule:
  * - **Credentials.** Only the harness's documented PINs are used (`7391/2846/9514/8263` for users 1-4)
@@ -171,10 +172,10 @@ describe('the lock-screen list', () => {
 })
 
 /**
- * A sensor that cannot report stops being a sensor. `convex/lib/device_auth.ts:62` reads the table and
- * matches the hash, so the number of probes the farm owns must not decide whether a valid key is a
- * device. The Express file caught a 200-row page; the same class of bug on this side is a bounded scan
- * (`MAX_DEVICE_SCAN`), so the fixture is deliberately larger than the page that used to be the limit.
+ * A sensor that cannot report stops being a sensor. `convex/lib/device_auth.ts:65` narrows the table by
+ * the hashed key and then matches the row, so the number of probes the farm owns must not decide whether
+ * a valid key is a device. The Express file caught a 200-row page; on this side the same class of bug was
+ * a bounded `take(4000)` scan, and the fixture stays deliberately larger than 200 either way.
  */
 describe('every registered device can report', () => {
   let farm: Farm
@@ -193,8 +194,8 @@ describe('every registered device can report', () => {
     await farm.close()
   })
 
-  // Budget, not a workaround: 201 sequential ingests, each one a mutation that scans the device table
-  // (`convex/lib/device_auth.ts:62`). Measured alone this is ~1 s; Vitest runs the `api-node` files in
+  // Budget, not a workaround: 201 sequential ingests, each one a mutation that reads the device table
+  // (`convex/lib/device_auth.ts:65`). Measured alone this is ~1 s; Vitest runs the `api-node` files in
   // parallel forks, so the case waits for a CPU slice instead of doing 10 s of work. Measured in the full
   // `src/test/backend/p10` run it crossed the 5 s default and timed out — the budget is what keeps it from
   // failing a starved run rather than a real hang.
