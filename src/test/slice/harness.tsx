@@ -101,6 +101,10 @@ export async function startSlice(tag: string): Promise<Slice> {
       const runtime = new Runtime({
         db,
         fetchImpl,
+        // Pinned, not inherited from the build: `apiBaseUrl()` reads `VITE_CONVEX_SITE_URL`, and this
+        // machine has a real Convex deployment in its env. A slice that let that value through would
+        // send its writes to the deployment instead of to the server it just started on 127.0.0.1.
+        baseUrl,
         now: () => clock.now,
         flushIntervalMs: 60_000,
         pullIntervalMs: 60_000,
