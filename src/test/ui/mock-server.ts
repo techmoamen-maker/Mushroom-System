@@ -105,6 +105,10 @@ export function installRuntime(
     collections,
     flushIntervalMs: 60_000,
     pullIntervalMs: 60_000,
+    // A confirmation toast self-dismisses 4 s after it appears. Reading it off the screen then depends
+    // on how busy the machine is, not on the app, so the harness gives the toast long enough to be read
+    // and `src/test/client/toast-ttl.test.ts` pins the dismissal rule against a controlled clock.
+    toastTtlMs: 600_000,
   })
   setRuntime(runtime)
   return { runtime, db, server }

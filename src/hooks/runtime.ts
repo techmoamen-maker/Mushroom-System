@@ -64,6 +64,8 @@ export interface RuntimeOptions {
   collections?: readonly string[]
   flushIntervalMs?: number
   pullIntervalMs?: number
+  /** Test seam: how long a non-sticky toast survives. Defaults to `TOAST_TTL_MS`. */
+  toastTtlMs?: number
   now?: () => number
 }
 
@@ -83,6 +85,13 @@ export function apiBaseUrl(): string {
 
 const FLUSH_INTERVAL_MS = 2_000
 const PULL_INTERVAL_MS = 60_000
+/**
+ * A confirmation toast is gone after this. Errors are sticky and do not use it. It is a field, not a
+ * literal at the call site, because a UI test that reads a toast off the screen must not be racing a
+ * wall clock (`src/test/ui/mock-server.ts:installRuntime` lengthens it; `src/test/client/toast-ttl.test.ts`
+ * pins the rule itself with a controlled clock).
+ */
+const TOAST_TTL_MS = 4_000
 
 function newId(): string {
   const cryptoApi = globalThis.crypto
@@ -136,6 +145,7 @@ export class Runtime {
   private readonly collections: readonly string[]
   private readonly flushIntervalMs: number
   private readonly pullIntervalMs: number
+  private readonly toastTtlMs: number
   private readonly now: () => number
   private flushTimer: ReturnType<typeof setInterval> | null = null
   private pullTimer: ReturnType<typeof setInterval> | null = null
@@ -153,6 +163,7 @@ export class Runtime {
     this.collections = options.collections ?? SYNC_COLLECTIONS
     this.flushIntervalMs = options.flushIntervalMs ?? FLUSH_INTERVAL_MS
     this.pullIntervalMs = options.pullIntervalMs ?? PULL_INTERVAL_MS
+    this.toastTtlMs = options.toastTtlMs ?? TOAST_TTL_MS
     this.now = options.now ?? (() => Date.now())
   }
 
@@ -166,7 +177,7 @@ export class Runtime {
     }
     this.toasts.set([...this.toasts.get(), toast])
     if (!toast.sticky) {
-      setTimeout(() => this.dismissToast(toast.id), 4_000)
+      setTimeout(() => this.dismissToast(toast.id), this.toastTtlMs)
     }
   }
 
