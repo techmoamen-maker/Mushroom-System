@@ -45,6 +45,10 @@ export function jsonResponse(
       ...CORS_HEADERS,
       'content-type': 'application/json; charset=utf-8',
       'x-correlation-id': correlation,
+      // Measured in Playwright's Firefox: an API answer with no freshness information is replayed from the
+      // browser's HTTP cache while the device is offline, so a screen could show a figure the server never
+      // confirmed. Every answer here is the same rule the Express backend applies (`api/lib/http.ts:noStore`).
+      'cache-control': 'no-store',
       ...headers,
     },
   })
