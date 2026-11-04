@@ -13,3 +13,15 @@ createRoot(container).render(
     <App />
   </StrictMode>,
 )
+
+/**
+ * The offline app shell. Production builds only: in dev the module graph is served from Vite's own
+ * in-memory pipeline, and a service worker holding on to those URLs would hot-reload against a stale copy.
+ */
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+      console.warn('service worker registration failed', error)
+    })
+  })
+}
