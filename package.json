@@ -17,7 +17,11 @@
     "hash-pins": "tsx scripts/hash-pins.ts",
     "prune-telemetry": "tsx scripts/prune-telemetry.ts",
     "verify-rules": "tsx scripts/verify-rules.ts",
-    "load-100k": "tsx scripts/load-100k.ts"
+    "load-100k": "tsx scripts/load-100k.ts",
+    "convex:dev": "convex dev",
+    "convex:push": "convex dev --once",
+    "convex:seed": "convex run seed_node:run '{}'",
+    "convex:test": "vitest run src/test/backend/p10"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

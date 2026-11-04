@@ -25,17 +25,31 @@ Read this first, then `convex/schema.ts`.
 ## Running it
 
 ```bash
-npx convex dev                          # link the project, push schema, watch functions (development)
-npx vitest run src/test/backend/p10     # behavior tests against this backend, in memory
+npm run convex:dev     # npx convex dev — link the project, push schema + functions, then watch
+npm run convex:push    # npx convex dev --once — push once and exit
+npm run convex:seed    # npx convex run seed_node:run '{}' — dev fixtures
+npm run convex:test    # npx vitest run src/test/backend/p10 — behavior tests, in memory, no deployment
 ```
 
-`SESSION_SECRET` (≥32 chars) must be set on the deployment or the API refuses to mint tokens. No secret
-belongs in this directory or in git.
+Every command above targets the **development** deployment; `npx convex dev` and `npx convex run` do so by
+default and none of these scripts passes `--prod`. `npx convex deploy` is the production push and is a
+separate, deliberately unscripted step.
 
-Seeding is **not wired up yet**: `seed.ts` (a dev-only fixture mutation) and `seed_node.ts` (the action
-that hashes the documented PINs and calls it) exist, but nothing invokes them and both are internal
-functions, which the CLI cannot call directly. `scripts/seed.ts` is still the Firestore side. See
-`REVIEW-REPORT.md`.
+`SESSION_SECRET` (≥32 chars) must be set on the deployment or the API refuses to mint tokens:
+`npx convex env set SESSION_SECRET <value>`. No secret belongs in this directory or in git.
+
+Seeding runs over the CLI: `seed_node:run` is an internal **action** (`npx convex run` reaches internal
+functions), `'use node'` so `node:crypto`'s scrypt can hash the four documented dev PINs the same way
+`scripts/seed.ts` does, and it calls the `seedDev` mutation in `seed.ts` that writes the rows. It is
+idempotent — `seedDev` answers `{written, skipped}` and leaves rows that already exist alone.
+`scripts/seed.ts` remains the Firestore side.
+
+The app finds this backend through one build variable: `VITE_CONVEX_SITE_URL`
+(`https://<slug>.convex.site`). `src/hooks/runtime.ts:apiBaseUrl()` turns it into
+`<site>/api`, which is where `http.ts` serves the same routes Express serves locally. Unset, the client
+stays on the relative `/api` and the Vite proxy keeps the Express server reachable — that is the rollback
+path, and it is also what every test runs against (`vitest.config.ts` pins the variable empty so no test
+can reach a deployment).
 
 ## Two rules this backend exists to keep
 
@@ -46,4 +60,5 @@ functions, which the CLI cannot call directly. `scripts/seed.ts` is still the Fi
   belongs to `lib/cost_engine.ts` alone (`reports_ops.ts`, §13.29).
 
 Offline-first is `src/lib/data/`'s job (Dexie cache + outbox), not this directory's: Convex keeps
-nothing on the device.
+nothing on the device. `src/test/backend/p10/offline-outbox-convex.test.ts` drives that client against the
+HTTP surface here — queued while disconnected, replayed on reconnect, pulled back through `/sync`.
