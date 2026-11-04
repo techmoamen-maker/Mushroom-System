@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "نظام مزارع الفطر | Mushroom System",
+  "short_name": "مزارع الفطر",
+  "description": "إدارة مزرعة فطر تعمل بلا اتصال: دورات الإنتاج، الحصاد، المخزون، المبيعات والمصروفات، وتقارير الربط بالحاسبة.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f9f5",
+  "theme_color": "#1d3f28",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
