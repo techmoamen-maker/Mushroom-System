@@ -18,6 +18,18 @@ export function requestContext(): RequestHandler {
   }
 }
 
+/**
+ * A browser that keeps an `/api` answer can hand it back with no network, and Firefox does exactly that
+ * when a response carries no freshness information. An offline screen showing a balance from that replay
+ * would show a number the server never confirmed, so every API answer says it must not be stored.
+ */
+export function noStore(): RequestHandler {
+  return (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    next()
+  }
+}
+
 export function requestLogger(): RequestHandler {
   return logger_middleware
 }

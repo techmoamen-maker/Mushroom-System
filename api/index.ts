@@ -7,6 +7,7 @@ import {
   bodyCap,
   errorHandler,
   jsonFine,
+  noStore,
   notFoundHandler,
   requestContext,
   requestLogger,
@@ -31,6 +32,7 @@ export function createApp(ctx: ServerContext = createServerContext()): express.E
   app.disable('x-powered-by')
   app.set('etag', false)
   app.use(requestContext())
+  app.use('/api', noStore())
   app.use(express.json({ limit: '256kb' }))
   app.use(jsonFine)
   app.use(bodyCap())
