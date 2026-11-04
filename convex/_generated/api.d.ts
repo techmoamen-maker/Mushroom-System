@@ -31,6 +31,7 @@ import type * as lib_errors from "../lib/errors.js";
 import type * as lib_fields from "../lib/fields.js";
 import type * as lib_guards from "../lib/guards.js";
 import type * as lib_idempotency from "../lib/idempotency.js";
+import type * as lib_index_plan from "../lib/index_plan.js";
 import type * as lib_money from "../lib/money.js";
 import type * as lib_resources from "../lib/resources.js";
 import type * as lib_result from "../lib/result.js";
@@ -74,6 +75,7 @@ declare const fullApi: ApiFromModules<{
   "lib/fields": typeof lib_fields;
   "lib/guards": typeof lib_guards;
   "lib/idempotency": typeof lib_idempotency;
+  "lib/index_plan": typeof lib_index_plan;
   "lib/money": typeof lib_money;
   "lib/resources": typeof lib_resources;
   "lib/result": typeof lib_result;
