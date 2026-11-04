@@ -58,11 +58,27 @@ export interface WriteResult {
 export interface RuntimeOptions {
   db?: MushroomDb
   fetchImpl?: typeof fetch
+  /** Overrides `apiBaseUrl()`; unset means "ask the build". */
+  baseUrl?: string
   /** Test seam: pull only these collections. */
   collections?: readonly string[]
   flushIntervalMs?: number
   pullIntervalMs?: number
   now?: () => number
+}
+
+/**
+ * Where the API lives. `VITE_CONVEX_SITE_URL` is the Convex deployment's HTTP address, and
+ * `convex/http.ts` serves the same `/api` surface there that `vite.config.ts` proxies to Express on this
+ * machine, so switching backends is this one string. Unset keeps the relative `/api`: the Express server
+ * still works unchanged, and so does every test that never mentions the variable.
+ */
+export function apiBaseUrl(): string {
+  const site = import.meta.env.VITE_CONVEX_SITE_URL
+  if (site === undefined || site.trim() === '') {
+    return '/api'
+  }
+  return `${site.trim().replace(/\/+$/, '')}/api`
 }
 
 const FLUSH_INTERVAL_MS = 2_000
@@ -133,7 +149,7 @@ export class Runtime {
 
   constructor(options: RuntimeOptions = {}) {
     this.db = options.db ?? createDb()
-    this.api = new ApiClient({ fetchImpl: options.fetchImpl })
+    this.api = new ApiClient({ baseUrl: options.baseUrl ?? apiBaseUrl(), fetchImpl: options.fetchImpl })
     this.collections = options.collections ?? SYNC_COLLECTIONS
     this.flushIntervalMs = options.flushIntervalMs ?? FLUSH_INTERVAL_MS
     this.pullIntervalMs = options.pullIntervalMs ?? PULL_INTERVAL_MS
