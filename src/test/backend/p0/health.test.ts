@@ -69,6 +69,36 @@ describe('P0 baseline: error envelope, health path, legacy store retirement', ()
     expect(body.error?.retryable).toBe(false)
   })
 
+  it('an offline browser cannot be served a stored API answer', async () => {
+    // A response with no freshness information is replayable from the browser cache with the network down
+    // (measured in Playwright's Firefox), which would let a screen show a figure the server never confirmed.
+    const ok = await fetch(`${baseUrl}/api/health`)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('cache-control')).toBe('no-store')
+
+    const missing = await fetch(`${baseUrl}/api/nope`)
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get('cache-control')).toBe('no-store')
+
+    const retired = await fetch(`${baseUrl}/api/store`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(retired.status).toBe(410)
+    expect(retired.headers.get('cache-control')).toBe('no-store')
+
+    // The header is set by one middleware in front of every route, so a route that answers before reading
+    // the body, or one that never matches, is covered by the same rule as a success.
+    const malformed = await fetch(`${baseUrl}/api/health`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"not-json',
+    })
+    expect(malformed.status).toBe(400)
+    expect(malformed.headers.get('cache-control')).toBe('no-store')
+  })
+
   it('a malformed JSON body maps to VALIDATION_FAILED, never an HTML/plain crash', async () => {
     const res = await fetch(`${baseUrl}/api/health`, {
       method: 'POST',
