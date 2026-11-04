@@ -197,7 +197,10 @@ export default defineSchema({
     }),
   )
     .index('by_chamber', ['chamber_id', 'created_at'])
-    .index('by_is_active', ['is_active', 'created_at']),
+    .index('by_is_active', ['is_active', 'created_at'])
+    // `lib/device_auth.ts` looks a probe up by its hashed key on every ingest; without this the read is
+    // a whole-table walk whose size is the number of sensors the farm owns.
+    .index('by_key_hash', ['key_hash']),
 
   greenhouses: syncIndexes(
     defineTable({
