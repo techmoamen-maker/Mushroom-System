@@ -17,6 +17,9 @@ vite.*.timestamp-*
 # local SQLite database (SqliteRepo)
 data/
 
+# production backups (contain pin_hash values — never commit)
+backups/
+
 # Playwright artifacts (src/test/e2e)
 test-results/
 playwright-report/
