@@ -6,6 +6,7 @@ import { listAll } from './lib/aggregate'
 import { ApiError } from './lib/errors'
 import { storedFieldsFor } from './lib/crud'
 import { allocateNumericId, requirePermission, type AuthUser } from './lib/guards'
+import { MONEY_CAP_PIASTRES } from './lib/resources'
 import { guard, resultValidator } from './lib/result'
 import type { UserRole } from './lib/constants'
 
@@ -35,6 +36,45 @@ function withoutPinHash(doc: Record<string, unknown>): Record<string, unknown> {
   const out = { ...doc }
   delete out['pin_hash']
   return out
+}
+
+/** The five role ceilings `settings/approval_limits` may carry (twin of api/routes/admin.ts:30). */
+const APPROVAL_ROLES = ['owner', 'supervisor', 'harvesting_lead', 'storekeeper', 'accountant'] as const
+
+/**
+ * The approval ceiling is the money answer `POST /expenses/:id/approve` reads
+ * (`finance_ops.ts`), so a ceiling above the §8.3 money cap is not a bad row — it is an
+ * authorization answer no plan fixed. Express refuses it (`api/routes/admin.ts:54-64`);
+ * this is that check, unchanged: every role key must be an integer ≥ 0 within
+ * MONEY_CAP_PIASTRES, and only `owner` may be null.
+ */
+function validateApprovalLimits(
+  current: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): void {
+  for (const field of Object.keys(patch)) {
+    if (!(APPROVAL_ROLES as readonly string[]).includes(field)) {
+      throw ApiError.make('VALIDATION_FAILED', { field, reason: 'not a role ceiling' })
+    }
+  }
+  const merged = { ...current, ...patch }
+  for (const role of APPROVAL_ROLES) {
+    const value = merged[role]
+    if (role === 'owner' && value === null) {
+      continue
+    }
+    if (
+      typeof value !== 'number' ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > MONEY_CAP_PIASTRES
+    ) {
+      throw ApiError.make('VALIDATION_FAILED', {
+        field: role,
+        reason: 'integer piastres within the money cap; only owner may be null',
+      })
+    }
+  }
 }
 
 async function findLiveSettings(
@@ -320,6 +360,11 @@ export const patchSettings = internalMutation({
         throw ApiError.make('NOT_FOUND')
       }
       const current = row.doc
+      if (args.key === 'approval_limits') {
+        // Express validates before the revision check (api/routes/admin.ts:248-250), so a bad
+        // ceiling answers VALIDATION_FAILED even against a stale rev — order kept.
+        validateApprovalLimits(current, patch)
+      }
       if (current['rev'] !== args.expectedRev) {
         throw ApiError.make('CONFLICT_VERSION', {
           expected: current['rev'],
