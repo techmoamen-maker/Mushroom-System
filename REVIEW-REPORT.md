@@ -1238,3 +1238,187 @@ never-synced collections (`auth_attempts`, `idempotency_keys`, `meta`,
 answered `SYNC_NOT_SUPPORTED`. 34/34 green, 0 failures. The sweep's session
 was logged out afterwards (HTTP 204). Sweep script kept out of the repo
 (read-only, holds no secrets): /tmp/opencode/prod-sweep.mts.
+
+## 18. Final closure of tasks #37, #44, #45 — measured in this session, 2026-11-05
+
+Scope of this section: the three open items, the backup/restore round-trip, the
+code-backup push, and the remaining human-only steps. Anything not observed is
+marked UNVERIFIED or NOT DONE with the reason.
+
+### 18.1 Task #37 — `firestore.rules` and `firestore.indexes.json`: KEPT, with the reason written down
+
+Decision: **keep both files.** They are not retired and not modified (the JSON
+is generated and consumed by `scripts/verify-indexes-runtime.ts`,
+`scripts/indexes-expected.generated.ts` and the Express-path p9 index-coverage
+verdict; hand-editing it would invalidate it).
+
+Why they cannot be dropped "because the Convex suite covers it":
+
+- The Convex p10 suite covers the backend *behaviour* — auth, permissions,
+  money/piastres, idempotency, invariants — and it covers it well (§17).
+- Firestore rules and composite indexes are artifacts of the **Express +
+  Firestore rollback path** (`api/`), which is still in the repo and is still
+  the documented rollback. PLAN-backend §13.30 and §17: the Express path stays
+  until the Convex port matches it case for case; the rules/index/load-harness
+  suites (p0–p7, p9) are intentionally **not** ported — there is no Convex
+  counterpart to port them to.
+- A Firestore deny-all rule and a composite-index list are not observable from
+  any Convex test, so "covered by the Convex suite" is false for these files.
+  Retiring them would delete the rollback's access-control source of truth and
+  its index inventory, not reduce risk.
+
+What the Convex side *does* cover, for completeness: auth/permission behaviour
+and money cases ported case-for-case (§17), the deployed `convex/schema.ts`
+indexes (deployed by `npx convex deploy`), and
+`src/test/backend/p10/indexed-reads.test.ts` proving the index planner answers
+exactly what the scan answered (§16.3).
+
+They can be retired only when the owner decides to delete the Express path
+entirely; that is a separate decision and it is not taken here.
+
+### 18.2 Task #44 — `ai-diagnose.test.tsx` deterministic: DONE, with evidence
+
+The suite drives a 501 `AI_NOT_CONFIGURED` response through a mocked `fetch`
+and renders the diagnosis panel; the flake was its own clock race, fixed in
+`37ee1db`. This session, on the committed tree:
+
+```
+npx vitest run src/test/ui/ai-diagnose.test.tsx   ×5 consecutive runs
+  Test Files  1 passed (1)   Tests  9 passed (9)     Duration ~3.2–4.0s
+One further run under full CPU load (12 × `yes > /dev/null`, nproc = 12):
+  Test Files  1 passed (1)   Tests  9 passed (9)     Duration 7.98s
+```
+
+Five consecutive passes plus one pass under load, as asked. No source change
+was needed and no test was weakened or skipped.
+
+### 18.3 Task #45 — production build: verified; hosting: **not deployed — blocked on one human login**
+
+Build (fresh, not incremental), with the site URL the frontend must use in
+production:
+
+```
+rm -rf dist && VITE_CONVEX_SITE_URL=https://dynamic-rabbit-776.convex.site npm run build
+  tsc -b                      → exit 0
+  vite build                  → built in 5.29s, 1623 modules, exit 0
+```
+
+`dist/` verification against production:
+
+- `dynamic-rabbit-776.convex.site` appears exactly once (in
+  `dist/index-F4_Ob6HQ.js`); `tame-lemming-550` appears zero times.
+- No secret patterns found in `dist/`; `localhost` occurs 3 times, all inside
+  react-router internals, and is inert.
+- `index.html` carries `og:url` = `https://mushroom-system-app.vercel.app/`,
+  the PRD's named frontend target — intentional, not a leak.
+- Production endpoint probe without creating a session (anonymous request only,
+  no credential issued): `GET https://dynamic-rabbit-776.convex.site/api/sync/settings`
+  → **HTTP 401** `{"error":{"code":"AUTH_REQUIRED","message":"لازم تسجيل الدخول",...}}`.
+  This proves the deployment serves the API and enforces auth. No login was
+  performed in this step.
+
+Hosting: the PRD names Vercel, and `vercel.json` is already correct (framework
+`vite`, `buildCommand` `npm run build`, `outputDirectory` `dist`, SPA rewrites,
+immutable caching for `/assets`, no-cache for html). The Vercel CLI is
+installed (65.11.0) and reports **Logged out**; there is no `.vercel/` and no
+`VERCEL_TOKEN`. The required env var `VITE_CONVEX_SITE_URL` cannot be committed
+because `.env*` is gitignored — it must be set on the Vercel project.
+
+Firebase was **not** used as a substitute: the Firebase CLI is authenticated and
+three projects exist, but Firebase is the stack the owner moved away from, the
+PRD names Vercel, and deploying somewhere else would create a new production
+target — out of scope.
+
+**NOT DONE — frontend production deploy.** It needs exactly one human login.
+Prepared state and the one step are in the human-actions list (§18.6).
+
+### 18.4 Backup and restore — one real export, one real import round-trip
+
+A real backup path now exists and is tested. New script
+`scripts/backup-prod.mjs` (read-only: `npx convex export --prod
+--include-file-storage --path backups/prod-<UTC>.zip`), wired as
+`npm run backup:prod`, with `backups/` gitignored so an export can never be
+committed. Committed as `6bd9653`.
+
+Real run on 2026-11-05: `backups/prod-2026-11-05_09-57-43-483.zip` — 21,405
+bytes, 73 zip entries covering all 35 tables (`documents.jsonl` +
+`generated_schema.jsonl` each), including `users`, `sessions`, `audit_log` and
+`_storage`. The archive is valid; it is **not** tracked by git.
+
+Restore path, exercised for real **on the development deployment only** (the
+production restore was deliberately not run — it would overwrite live data):
+
+```
+npx convex export --path /tmp/opencode/dev-snapshot.zip --include-file-storage
+npx convex import --replace-all /tmp/opencode/dev-snapshot.zip -y
+  → "Added 150 documents"
+npx convex data users --format jsonLines | wc -l   → 4   (dev data intact)
+```
+
+So export → import is proven end to end. Production was never written to in
+this test. For production, the documented command is
+`npm run backup:prod` before any change, and restore via `npx convex import
+--prod --replace-all <zip> -y` — **destructive**, it wipes the deployment and
+replaces it with the archive; `--replace` replaces only the imported tables.
+Both are documented in `HANDOVER-ar.md` with the warnings.
+
+### 18.5 Code backup — repository pushed to its private remote, after a clean secret scan
+
+- Repository visibility: **PRIVATE** (`gh repo view` → `isPrivate: true`).
+- Pushed this session: `git push -u origin migrate-to-convex` — succeeds; the
+  branch published 49 commits. All referenced prior work is now on the remote.
+- Secret scan of everything that would be pushed (all 49 commits in the push,
+  plus a whole-history pass, 57 commits) found **zero** matches for
+  `ghp_…`/`gho_…`/`github_pat_…`, `sk-…`, private-key blocks, `xox[baprs]-…`,
+  `AIza…`, `SESSION_SECRET=…` (8+ chars), `FIREBASE_PRIVATE_KEY=`,
+  `PIN_HASH_USER_N=`, `DEVICE_KEY_PEPPER=`, `VERCEL_TOKEN=`,
+  `TESTSPRITE_API_KEY=`, `STORE_WRITE_TOKEN=`. `HEAD` itself is clean too.
+- `.env.local` and `backups/` are gitignored (`git check-ignore` confirms both);
+  `dist/` is untracked.
+- One local-only branch `backup/remote-old-61f109c` contains a commit (`61f109c`)
+  whose `.env` holds six `VITE_FIREBASE_*` values. Those are the public-by-design
+  Firebase client config, the commit was never on any remote, and it is **not an
+  ancestor** of `migrate-to-convex`, so it is not part of the pushed history. It
+  was left untouched rather than rewritten.
+- `enchanted-dotterel-416` (the stray **empty** production deployment) cannot be
+  deleted from this machine: `npx convex deployment --help` lists only
+  `create | select | token | usage | usage-limits` — no delete. Deletion is a
+  dashboard action and is on the human-actions list. It holds no data and no
+  farm records; leaving it costs nothing.
+
+### 18.6 UNVERIFIED / NOT DONE / human-only
+
+UNVERIFIED:
+
+- **Real iOS Safari** — Playwright's bundled WebKit cannot start on this Linux
+  host (missing `libicudata.so.74`, `libflite*.so.1`, …), and Playwright WebKit
+  is not iOS Safari in any case. Storage eviction and service-worker behaviour
+  on a real iPhone need real Apple hardware.
+- **The deployed Vercel frontend** — never deployed; `https://mushroom-system-app.vercel.app`
+  is the configured target but is not serving this build.
+- **Restore against production** — the import round-trip was proven on dev only;
+  prod restore is documented but never executed.
+- **Real farm data migration** — production still holds the 14 demo seed
+  documents (see `HANDOVER-ar.md`); nothing real has been entered.
+- **`enchanted-dotterel-416` deletion** — dashboard-only.
+- **AI diagnose** — returns 501 `AI_NOT_CONFIGURED` by design; no model is wired.
+- **Post-deploy sweep cadence** — the 2026-11-05 sweep was a one-off; there is no
+  scheduled/continuous check.
+
+NOT DONE (with reason):
+
+- Frontend deploy — blocked on `vercel login` (no credentials on this machine;
+  creating or exchanging auth material is a human step, not an agent step).
+- Firebase/Firestore retirement — deliberately not done (§18.1).
+
+**Human actions, in order, and nothing else is required from you:**
+
+1. `npx vercel login` in this repo, then set `VITE_CONVEX_SITE_URL=https://dynamic-rabbit-776.convex.site`
+   on the Vercel project (Production env), then `npx vercel --prod` (or merge to
+   `main` if the project is linked to git). That is the entire frontend deploy.
+2. Change the four seeded PINs (7391 / 2846 / 9514 / 8263 — they are public in
+   this repository) before any real data is entered: log in as each user and use
+   Settings → تغيير الرقم السري (or `POST /api/auth/pin` with
+   `{current_pin, new_pin}` → 204). Admins cannot change another user's PIN.
+3. Optionally delete the empty deployment `enchanted-dotterel-416` from the
+   Convex dashboard.
