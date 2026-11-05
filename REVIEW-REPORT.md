@@ -1224,3 +1224,17 @@ null`).
 
 Gates on the committed tree: `npm run lint` exit 0, `npm test` **119 files /
 1143 tests passed**, `npm run convex:test` **34 files / 418 tests passed**.
+
+Production redeploy of 2026-11-05 (after the #43 commit): `npx convex deploy`
+pinned to the existing production deployment `dynamic-rabbit-776`
+(`CONVEX_DEPLOYMENT=prod:dynamic-rabbit-776`, dry-run verified first — only
+change was the added `devices.by_key_hash` index plus a Node version bump, no
+index deletions). After the deploy, a read-only sweep of the live sync surface
+was run: login over the real HTTPS endpoint, then every collection walked
+cursor-page by cursor-page — 30 syncable collections answered 200 with
+**zero `pin_hash` / `key_hash` values in any served row**, and the four
+never-synced collections (`auth_attempts`, `idempotency_keys`, `meta`,
+`sessions` — the last one deliberately absent from `SYNC_PERMISSIONS`) each
+answered `SYNC_NOT_SUPPORTED`. 34/34 green, 0 failures. The sweep's session
+was logged out afterwards (HTTP 204). Sweep script kept out of the repo
+(read-only, holds no secrets): /tmp/opencode/prod-sweep.mts.
