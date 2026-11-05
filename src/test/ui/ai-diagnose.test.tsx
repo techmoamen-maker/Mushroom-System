@@ -119,6 +119,11 @@ describe('/ai/diagnose (§4.25)', () => {
     await pickChamber(user)
     await pickCycle(user)
     await pickSample(user)
+    // Same reason as the offline case below: the file read is async, and clicking send before it lands
+    // puts the app on its no-photo branch, so this would assert the refusal card against a screen that
+    // never made the request. On an idle machine the read wins the race and the case passes anyway, which
+    // is exactly why it used to fail only under load.
+    expect(await screen.findByText(COPY.ai.photoSaved)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: new RegExp(COPY.ai.send) }))
 
     expect(await screen.findByText(COPY.ai.unavailable)).toBeInTheDocument()
@@ -211,8 +216,13 @@ describe('/ai/diagnose (§4.25)', () => {
     await user.click(screen.getByRole('button', { name: COPY.shifts.evening }))
     await user.click(screen.getByRole('button', { name: new RegExp(COPY.opsLog.save) }))
 
-    const queued = await waitFor(async () => await harness.db.outbox.toArray())
-    expect(queued).toHaveLength(1)
+    // The assertions live inside the `waitFor`: a callback that only returns the array never fails, so
+    // the wait would resolve on the first poll — which on a starved machine is the empty one.
+    const queued = await waitFor(async () => {
+      const rows = await harness.db.outbox.toArray()
+      expect(rows).toHaveLength(1)
+      return rows
+    })
     expect(queued[0]?.payload?.['shift']).toBe('evening')
     expect(await screen.findByText(COPY.sync.offline)).toBeInTheDocument()
   })
