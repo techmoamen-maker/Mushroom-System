@@ -18,6 +18,7 @@
     "prune-telemetry": "tsx scripts/prune-telemetry.ts",
     "verify-rules": "tsx scripts/verify-rules.ts",
     "load-100k": "tsx scripts/load-100k.ts",
+    "backup:prod": "node scripts/backup-prod.mjs",
     "convex:dev": "convex dev",
     "convex:push": "convex dev --once",
     "convex:seed": "convex run seed_node:run '{}'",
