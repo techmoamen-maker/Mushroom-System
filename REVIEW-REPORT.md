@@ -985,6 +985,11 @@ commit with §13.27's parity sentence satisfied.
 
 ### 15.7 What this section does not prove — UNVERIFIED
 
+> **Read §16 first.** Four of the nine items below were closed later the same day: 1 (a production
+> deployment now exists and is seeded), 2 (Playwright is in the repo and a real browser ran the app),
+> 4 (`scanAll` is converted to indexed reads), 6 (`ai-diagnose.test.tsx` is no longer load-sensitive).
+> What is written below stays as the record of what was known at the time.
+
 1. **Production does not exist for this backend.** Everything above is the development deployment. No
    `--prod`, no production key, no production `SESSION_SECRET`. A real farm's data has never been in it;
    it holds the 14-document fixture plus four deleted tombstones.
@@ -1027,3 +1032,195 @@ commit with §13.27's parity sentence satisfied.
 
 
 
+
+## 16. Owner approval of 2026-11-04 (afternoon) — production, a real browser, and the reads
+
+Everything below was run on this machine on 2026-11-04. Numbers are copied from the command output, not
+from a plan. Where a step could not be completed the reason is the exact one, and the word `UNVERIFIED`
+is used for anything that was not observed.
+
+### 16.1 Production exists, was seeded, and every sync collection reads from it
+
+Approved as four steps, done as four steps, on the project's own Convex account:
+
+| step | command | measured result |
+| --- | --- | --- |
+| create the production deployment | `npx convex deployment create` (project `mushroom-system`) | `dynamic-rabbit-776` |
+| set the session secret | `openssl rand -base64 48` → `npx convex env set SESSION_SECRET …` | set, never printed, never written to a file, never committed |
+| deploy the functions | `npx convex deploy --confirm-production` | exit 0 |
+| seed the fixture | `npx convex run seed_node:run` | `{written: 14, skipped: 0}`; a second run `{skipped: 14, written: 0}` — the seed is safe to repeat |
+
+Then the live sweep the owner asked for — `data:sync` over every entry of `SYNC_COLLECTIONS`, called with
+`npx convex run data:sync` against **prod**, `since=1970-01-01T00:00:00.000Z`, `limit=2`:
+
+```
+PROD pass=27 fail=0
+```
+
+All 27 collections answered with a `server_time` and no `id` field leaks. This is the only proof that the
+`by_updated_at` / `by_created_at` indexes named at runtime in `convex/lib/db.ts` really exist on a
+deployment — the in-memory suite cannot tell the difference, so a missing index here would be a production
+error, not a test error. The prod HTTP surface was probed too: `POST /api/auth/login` → HTTP 200 with an
+856-character token, `GET /api/sync/settings` → 200, `GET /api/sync/cycles` → 200.
+
+One stray artifact to name: an earlier attempt created a second, empty production deployment
+(`enchanted-dotterel-416`). Nothing was written to it and it holds no farm data. Deleting it is a
+dashboard action and is on the human list (§16.8); it was not deleted because a deletion off this machine
+needs its own approval.
+
+### 16.2 A real browser ran the offline promise, and it found two defects the module tests could not
+
+Playwright 1.64.1 is a dev dependency now (`@playwright/test`, with its Chromium and Firefox downloaded).
+The suite is `src/test/e2e/offline.spec.ts`; the server it drives is `scripts/e2e-server.ts`, which is the
+Express app on the **MemoryRepo** — so nothing a browser does can reach Firestore or a Convex deployment.
+
+```
+npm run test:e2e:no-webkit   →  vite build && playwright test --project=chromium --project=firefox
+Test Files  2 passed (2)      Tests  4 passed (4)      (2 cases × 2 engines)
+```
+
+What the two cases do, in the order they do it: sign in as a seeded user, cut the network with
+`browserContext.setOffline(true)`, type a real expense row into the real form, reload the page with the
+network still cut, then assert the app came back from the cache and that the queue is still there — read
+out of IndexedDB directly (`page.evaluate` on the raw `IDBTransaction`, not through the app), because the
+app's own badge is not evidence that the row survived. Then the network comes back, and the write is
+claimed to have synced **exactly once**, proven from three independent sides at once: the queue's own
+`state`, the count of accepted `POST`s the server logged for that test (its log is reset in
+`beforeEach`, because one server process serves both browsers), and the row count in the table. The
+service worker is confirmed from `response.fromServiceWorker()` on the reload, and the manifest is
+asserted as a fetched, parsed document with its icons and `start_url`.
+
+Two product defects came out of this, and neither one was visible from jsdom or from an Express test:
+
+1. **A queued write was thrown away when there was no session.** The outbox drains on a timer, every
+   reload lands on `/lock` (the token is memory-only by design, INV-5), so the drain ran unsigned, got a
+   401, and 401 is a *permanent* error — the row was rolled back and parked as failed before the farmer
+   ever signed in. A farmer's offline work was destroyed by opening the app. Fixed by holding the queue
+   until a session exists (`ca43b12`), with `src/test/client/outbox-no-session.test.ts` pinning both halves.
+2. **An API answer could be replayed from the browser cache with no network at all.** Firefox happily
+   serves a stored response that carries no freshness information: the offline screen showed a figure with
+   the *same `x-correlation-id`* as the pre-offline request, which proves it was never revalidated. A
+   balance the server never confirmed, on screen, while offline. Chromium refused to do it, so this was
+   invisible on the engine most people develop against. Fixed by `Cache-Control: no-store` on every API
+   answer — `api/lib/http.ts:noStore` for Express (`3030be6`), mirrored in `convex/gateway.ts:jsonResponse`
+   (`3f92a4a`, this wave) so the final backend keeps the same promise, and pinned by tests on 200, 401 and
+   404 on both backends.
+
+Removing that header again turns 9 tests red (`§16.3 mutation M3`), so it cannot be dropped quietly.
+
+**`UNVERIFIED — WebKit.** `playwright install webkit` succeeded and `npx playwright test --project=webkit`
+was run. It cannot start on this Arch machine: the bundled WebKit build is linked against Ubuntu sonames
+this system does not have (`libicudata.so.74`, twelve `libflite*.so.1` libraries, `libjxl.so.0.8`,
+`libbacktrace.so.0`, `libxml2.so.2`), and installing them needs `sudo`/`apt`, which is not available here.
+That is a blocker proven by the loader's own error list, not an assumption. And even with those libraries,
+Playwright's WebKit is not iOS Safari: the storage-eviction and service-worker behaviour that actually breaks
+offline-first apps on an iPhone remains **UNVERIFIED** and needs real Apple hardware.
+
+### 16.3 The reads use the indexes, and the proof is that the answer did not move
+
+`convex/lib/db.ts:scanAll` walked every row of a table and filtered it in memory, while `convex/schema.ts`
+declares 106 indexes almost nothing asked for — §15.7 item 4 and §15.8 item 3. It is converted now:
+
+- `convex/lib/index_plan.ts` (new) reads the **live schema object** and answers, for a collection plus a
+  filter set, either `{kind:'index', index, terms, residual}` or `{kind:'scan', reason}`. Nothing is
+  hand-written, so there is no second list of index names to rot and no way for a read to name an index the
+  schema does not declare.
+- `convex/lib/db.ts:rowsForFilters` runs that plan and returns the rows in the order `scanAll` used to hand
+  them back. That order is not cosmetic: `reports_ops.ts:dashboardKpis`, `chambersReport` and `wasteReport`
+  build output arrays that follow the row order.
+- `listDocuments` and `aggregate.ts:listAll` — every list page and every report read — go through it.
+
+Narrowing a read is only safe if the index cannot drop a row the filter keeps, so two divergences between
+the two engines are fenced: a term is pushed only when the field's own validator admits that value's type,
+and a **range** is pushed only onto a field that is required and cannot hold `null`, because an index sorts
+`null` first while `compareValues` sorts it last. Everything else stays a residual filter that the caller
+applies exactly as it did before.
+
+The proof is `src/test/backend/p10/indexed-reads.test.ts` — 91 cases, two independent halves:
+
+1. One `GenericDb` double, seeded with the same rows twice, once honouring the index range (what a
+   deployment does) and once ignoring it (what the scan did), run through the **same production read
+   function**. It throws on an index name the schema does not declare and on an illegal range grammar, and
+   it counts documents read. Rows, order, `next_cursor`, `includeDeleted` and piastres are compared.
+2. The **real engine** through `convex-test`, over the gateway's own HTTP surface, with rows created
+   through `POST` so the Convex validators are part of the test: the indexed page must equal the scan
+   filtered by hand-written predicates, case by case.
+
+`documentsRead`, measured in the same run:
+
+```
+expenses:     scan=301  indexed=13
+transactions: scan=300  indexed=100
+invoices:     scan=153  indexed=2
+sensor window:scan=300  indexed=16
+greenhouses by code: indexed=60   ← still a scan: no index declares `code`, and `planRead` says so
+```
+
+Four mutations, each one reverted after it fired, because a test that cannot fail is not a proof:
+
+| mutation | red cases |
+| --- | --- |
+| M1 — planner forced to always scan | 43 failed / 36 passed |
+| M2 — the scan-order restoration dropped | 3 failed / 76 passed |
+| M3 — `cache-control: no-store` removed from the gateway | 9 failed / 70 passed |
+| M4 — the null-ordering fence removed from `rangeSafe` | 3 failed / 88 passed |
+
+All four sources were restored byte-identical (`cmp`), and the gate re-measured on the committed tree:
+`npm run lint` (which is `tsc --noEmit`) exit 0, `npm test` **91 files / 888 tests passed**,
+`npm run convex:test` **7 files / 167 tests passed**, `npx convex dev --once` against the **development**
+deployment `tame-lemming-550` → `Convex functions ready! (9.04s)` with no schema or function errors.
+
+## 17. Task #43 finished — the p8 behavioral oracle now has a Convex twin — measured 2026-11-05
+
+Every remaining suite in the Express oracle `src/test/backend/p8/` that describes
+backend behavior (not Express/Firestore infrastructure) was ported case-for-case
+to `src/test/backend/p10/`, driven through the real Convex HTTP router via
+`convex-farm-harness`. Port gaps closed this session:
+
+| p10 file (new) | cases | source |
+| --- | --- | --- |
+| approval-limits.test.ts | 8 | p8 approval-limits |
+| approval-limits-write.test.ts | 9 | p8 approval-limits-write |
+| sync-secrets.test.ts | 3 | p8 sync-secrets |
+| derived-fields.test.ts | 22 | p8 derived-fields (19 parameterized FIELD_DERIVED probes + 3) |
+| cycle-write-surface.test.ts | 17 of 18 | p8 cycle-write-surface |
+| inventory-derived.test.ts | 2 of 6 | p8 inventory-derived |
+| determinism-gate.test.ts | 3 | p8 determinism-gate (scan retargeted to `convex/`) |
+| money-wire-gate.test.ts | 4 | p8 money-wire-gate (scan retargeted to `convex/`) |
+
+Correction to the earlier gap estimate: p8 `void-money-views` has 5 cases and
+p10 already held all 5 plus one Convex-specific extra — no delta existed; the
+file was left untouched. p8 suites p0–p7/p9 remain intentionally unported: they
+exercise Express/Firestore infrastructure (adapters, rules, load harness) that
+has no Convex counterpart by design (PLAN-backend §13.27–13.32).
+
+**No new Convex code defects were found in this batch** — `admin_ops`
+validation, `finance_ops` ceilings, sync-row sanitization (`data.ts`
+`SERVER_ONLY_FIELDS`), derived-field rejection (`lib/fields.ts`) and the
+invoice allow-list all matched Express semantics on first contact.
+
+Five cases are documented UNPORTABLE in the file headers — structural Convex
+differences, not test debt:
+
+1. cycle-write-surface: "refuses the same patch on an abandoned batch" — Convex
+   exposes no writer for cycle status `abandoned` (`POST /api/cycles` forces
+   `active`, `PATCH` has no `status` field; `convex/cycles_ops.ts:216`,
+   `:77`). The closed-batch CYCLE_CLOSED case covers the same guard.
+2–5. inventory-derived cases 1–4 (cancelled purchase dropped from stock, issue
+   of vanished stock refused, write-off priced by live deliveries, deleted
+   issue leaves no cost) — `inventory_movements` is append-only on Convex
+   (`convex/schema.ts:472-492` `appendOnlyFields`; `convex/lib/resources.ts`
+   sets `create/update/remove: null`), so a deleted movement cannot exist and
+   the deletion guards are enforced by the schema instead of the runtime. The
+   reachable stock-behavior cases (live delivery + write-off pricing, safety
+   alert) ported 1:1.
+
+Mechanism adaptations (documented in-file, assertions unchanged): fixtures
+created over the HTTP API (no repo back door), `.001Z` instants
+(`lib/validate.ts` rejects `.000Z`), determinism clock allow-list retargeted to
+Convex's actual `Date.now()` usage per file, keyset walk moved to
+`/inventory-items` cursor pagination (Convex `/users` returns `next_cursor:
+null`).
+
+Gates on the committed tree: `npm run lint` exit 0, `npm test` **119 files /
+1143 tests passed**, `npm run convex:test` **34 files / 418 tests passed**.
