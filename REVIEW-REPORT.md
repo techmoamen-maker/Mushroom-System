@@ -1394,7 +1394,7 @@ UNVERIFIED:
   host (missing `libicudata.so.74`, `libflite*.so.1`, …), and Playwright WebKit
   is not iOS Safari in any case. Storage eviction and service-worker behaviour
   on a real iPhone need real Apple hardware.
-- **The deployed Vercel frontend** — never deployed; `https://mushroom-system-app.vercel.app`
+- **The deployed Vercel frontend** — §18 marked this never-deployed; that is superseded by §19 (logged in and deployed on 2026-11-06; the production alias is `https://mushroom-system-app-phi.vercel.app` because the bare name is taken — see §19.2).
   is the configured target but is not serving this build.
 - **Restore against production** — the import round-trip was proven on dev only;
   prod restore is documented but never executed.
@@ -1407,18 +1407,178 @@ UNVERIFIED:
 
 NOT DONE (with reason):
 
-- Frontend deploy — blocked on `vercel login` (no credentials on this machine;
-  creating or exchanging auth material is a human step, not an agent step).
+- ~~Frontend deploy — blocked on `vercel login`~~ superseded by §19: login was
+  completed by the owner on 2026-11-06, the project `mushroom-system-app` was
+  created and deployed, production alias `https://mushroom-system-app-phi.vercel.app`.
 - Firebase/Firestore retirement — deliberately not done (§18.1).
 
 **Human actions, in order, and nothing else is required from you:**
 
-1. `npx vercel login` in this repo, then set `VITE_CONVEX_SITE_URL=https://dynamic-rabbit-776.convex.site`
-   on the Vercel project (Production env), then `npx vercel --prod` (or merge to
-   `main` if the project is linked to git). That is the entire frontend deploy.
+1. ~~`npx vercel login` + set `VITE_CONVEX_SITE_URL` + `npx vercel --prod`~~ — done
+   (§19). No deploy step is required any more; the only remaining deploy nuance is
+   the bare-domain one in §19.2 (owner action if desired).
 2. Change the four seeded PINs (7391 / 2846 / 9514 / 8263 — they are public in
    this repository) before any real data is entered: log in as each user and use
    Settings → تغيير الرقم السري (or `POST /api/auth/pin` with
    `{current_pin, new_pin}` → 204). Admins cannot change another user's PIN.
-3. Optionally delete the empty deployment `enchanted-dotterel-416` from the
+   This is still open.
+3. Verify **iOS Safari on a real iPhone** — still UNVERIFIED (§18.6).
+4. Optionally delete the empty deployment `enchanted-dotterel-416` from the
    Convex dashboard.
+5. Optionally: free the bare name `mushroom-system-app.vercel.app` (it serves an
+   older, unrelated deployment of this app) and attach it to this project, then
+   flip `og:url` / `og:image` / `twitter:image` in `index.html` back to it
+   (see §19.2).
+
+---
+
+## 19. The Vercel frontend — deployed, live, verified (2026-11-06)
+
+Added 2026-11-06, after the owner completed `npx vercel login` and asked for the
+frontend deployment to be finished autonomously. Everything below was actually run
+on 2026-11-06 against the production alias `https://mushroom-system-app-phi.vercel.app`;
+files changed by this work are the ones listed in §19.3–§19.7.
+
+### 19.1 Login, link, and production configuration
+
+- `npx vercel whoami` → `techmoamen-3694`, exit 0. The account was already logged
+  in (agent did not perform, fabricate, or store any credential).
+- `npx vercel ls` before linking listed a single personal project (`m-translation`).
+- `npx vercel link --yes --project mushroom-system-app` created
+  `techmoamen-3694s-projects/mushroom-system-app` (personal scope; internal orgId
+  `team_x5BRoUFuaiFXodkOKQgKEsWI`), project id `prj_DJ8rIs9GE5mUcaF22SKqpP4KCmwm`,
+  Node 26.x, Framework `vite` (Build `npm run build`, Output `dist/`), Root
+  Directory `.`; the GitHub repo `techmoamen-maker/Mushroom-System` was connected
+  by the link step. No teams were involved (there are none on the account).
+- Production env var was set by the agent via the CLI, value never printed to any
+  log or file: `printf 'https://dynamic-rabbit-776.convex.site' | npx vercel env add
+  VITE_CONVEX_SITE_URL production` → `✓ Added` — Environments: `Production`, Type:
+  `Config`. Local `.env.local` was extended by the CLI with a `VERCEL_OIDC_TOKEN`
+  (short-lived OIDC for the deploy CLI; never printed, never committed — `.env*`
+  and `.env.local` are gitignored via `git check-ignore`).
+- `.vercel/project.json` (link state) is created locally and is gitignored.
+- `npx vercel domains ls` → **0 domains** on the account.
+
+### 19.2 Why the production URL is not the PRD name
+
+`prd.md:2388` targets `https://mushroom-system-app.vercel.app/`. That name is
+**already taken** on the `vercel.app` namespace by an older, unrelated deployment
+of this same application (HTML shell `bg-slate-50`, no `<link rel="manifest">`;
+the PRD-era `og:url` claims the name). This account owns **zero** custom domains,
+so the bare name cannot be claimed or assigned here, and the Hobby free alias for
+this project resolved as `https://mushroom-system-app-phi.vercel.app` — that is the
+production URL and is what the verification below used. `prd.md` was intentionally
+left unchanged (it records the target it was written against); the divergence is
+documented here, in `HANDOVER-ar.md` §1, and in the `VERCEL` deploy comment
+(`index.html`). The owner may later free/attach the bare name — then `og:url` and
+friends must be flipped back and `npx vercel --prod` re-run (§19.7).
+
+### 19.3 Deployment failures — real causes found and fixed
+
+§18 marked the frontend "never deployed"; in practice it took four fix cycles,
+each root-caused, not worked around.
+
+1. **Hobby plan: 12 Serverless Functions cap** — Vercel treated every tracked
+   `api/**/*.ts` (the Express rollback API, 42 files) as a function. Fix: new
+   root `.vercelignore` excluding `api/`, `convex/`, `scripts/`, `data/`,
+   `backups/`, test reports, `dist/`, `.env*`. Nothing in the runtime browser
+   bundle imports `api/`; only `src/test/*` references it (types + harness).
+   Commit `151fb18`.
+2. **"The deployment was blocked because Vercel couldn't find a Git account for
+   the commit author"** — the repo's 57 commits were authored as
+   `Mushroom System Release <release@mushroom-system.local>` (synthetic, unmatchable).
+   Fix: repo-local `git config user.name "techmoamen-maker"` /
+   `user.email "233749423+techmoamen-maker@users.noreply.github.com"` (id =
+   gh-authenticated owner). **No history rewrite.** Commit `151fb18`.
+3. **`npm run build` (exit 1) on Vercel: TS2307 `Cannot find module
+   '@/api/index' / '@/scripts/seed'`** — from `src/test/slice/harness.tsx` and
+   friends; nothing in the runtime graph imports them. Fix: exclude `/src/test/`
+   from the upload (tests still typecheck/run locally and in CI). Commit `15c84b2`.
+4. **`npm run build` (exit 1) on Vercel: ~30 errors `Cannot find module
+   '@/src/lib/data/...'`** — the UNANCHORED pattern `data/` in `.vercelignore`
+   also matched `src/lib/data/`. Fix: every pattern in `.vercelignore` is now
+   anchored to the repo root (`/data/`, `/api/`, …), plus `/.opencode/`,
+   `/tsconfig.tsbuildinfo`, `/*.tsbuildinfo`, leftover `/firebase.json`,
+   `/firestore.rules`, `/firestore.indexes.json`. Commit `5712962`.
+- Sanity check before each attempt: the exact upload set of `5712962` extracted
+  to `/tmp/opencode/vercel-sim`, `node_modules` symlinked, `npm run build` →
+  green (7.08 s).
+- **First successful production deploy:** `dpl_77mMEemRPtBP5nbgZWSunnzkQEFp` →
+  `https://mushroom-system-app-phi.vercel.app` (asset `index-CVq7adP4.js` matched
+  the local sim build).
+- og:url/og:image/twitter:image in `index.html` still pointed at the taken bare
+  domain → pointed them at the `-phi` alias; local rebuild green. Commit `27a9856`
+  (also carries the remaining ignore entries `.opencode/`, `*.tsbuildinfo`,
+  Firebase leftovers) + redeployed production: `dpl_As8XhJP8FxngHVmf2ZvKEcCH3uz3`
+  → `READY`, same alias (2026-11-06).
+
+### 19.4 Live verification — evidence (all run 2026-11-06, anonymous)
+
+- `curl -I https://mushroom-system-app-phi.vercel.app/` → HTTP **200**
+  `content-type: text/html`, `cache-control: no-cache, must-revalidate`,
+  `etag 92a87ed31dc05a6d6adf065ae62ffe49`, `content-length 3327`,
+  `x-vercel-cache: HIT`, `server: Vercel` (a cache-busting `?x=` also → 200).
+- Unknown path → **200** (SPA fallback, `vercel.json` rewrites).
+- `/manifest.webmanifest` → **200** `application/manifest+json` — Arabic RTL
+  (`نظام مزارع الفطر`), `start_url /`, `display standalone`.
+- `/sw.js` → **200** — `mushroom-shell-v2`; caches only the same-origin app shell;
+  never caches API answers (see `src/sw.ts`).
+- `/fonts/Cairo-Variable.ttf` → **200** `font/ttf` 599,548 B.
+  `/assets/index-CVq7adP4.js` → **200** `application/javascript` 463,458 B.
+  `/assets/index-CKTE8joh.css` → **200** `text/css` 27,450 B.
+  `/logo.png` 1,504,125 B → **200**. `/logo.svg` → **200**. `/og-image.png` → **200**.
+  `/favicon.ico`, `/apple-touch-icon.png` → **200**.
+- Served bundle contains `dynamic-rabbit-776.convex.site` (1 occurrence — the
+  build-time env) and **zero** references to `tame-lemming-550`.
+- CORS preflight from our origin: `OPTIONS /api/cycles` with
+  `Origin: https://mushroom-system-app-phi.vercel.app` → **204**,
+  `access-control-allow-origin: *`, `allow-methods: GET, POST, PATCH, DELETE,
+  OPTIONS`, `allow-headers: accept, content-type, authorization, idempotency-key,
+  if-match, x-correlation-id`, `max-age: 86400`, `expose-headers: idempotent-
+  replay, x-correlation-id, retry-after`. The API sets no cookies and the SPA
+  stores nothing; the browser↔backend contract is Bearer-token-in-memory only.
+- Unauthenticated `GET /api/cycles` (with our Origin) → **401**
+  `{"error":{"code":"AUTH_REQUIRED","message":"لازم تسجيل الدخول",
+  "retryable":false,"correlation_id":"…"}}` with `cache-control: no-store` and
+  `x-correlation-id`.
+- Login/logout smoke test (demo owner `1`, seeded PINs already public in the
+  repo): `POST /api/auth/login {user_id:"1", pin:"7391"}` → **200**
+  (`الإدارة العامة (مؤمن)`, role `owner`, expires_at `2026-11-06T23:31:29.881Z`);
+  authenticated `GET /api/cycles` → **200** (`data`: 1 row); `POST
+  /api/auth/logout` → **204**; the **same token after logout** → **401**
+  (session revoked server-side). No farm data was changed (one login/logout;
+  `GET` read). Probe files were deleted afterwards.
+- NOT run: opening the app in a real browser and completing the click-through
+  (login → dashboard → each screen) on the live URL; real iOS Safari (§18.6).
+
+### 19.5 The four failed deployments never shipped anything
+
+Deploys 1–4 either blocked pre-build or produced zero traffic; reason chains are
+above. Nothing about them touched production data or Convex.
+
+### 19.6 Secret scan (pre-push) — result
+
+- Unpushed range `origin/migrate-to-convex..HEAD` scanned for GitHub tokens
+  (`ghp_…`, `gho_…`, `github_pat_…`), private-key blocks, Slack/Google keys,
+  `SESSION_SECRET=`, `PIN_HASH_USER_*=`, `VERCEL_TOKEN=`, `CONVEX_DEPLOY_KEY=`,
+  `FIREBASE_PRIVATE_KEY=`, `DEVICE_KEY_PEPPER=`, `STORE_WRITE_TOKEN=`,
+  `TESTSPRITE_API_KEY=`, and JWTs — **zero matches** (file-level hits in
+  `.env.example` are empty placeholders; the `AIza…` hit is this report's own
+  list of patterns).
+- Tracked tree scan — same pattern set — **zero secrets** (only documented empty
+  placeholders in `.env.example` and this report's own pattern list matched).
+- `.env.local` is gitignored (`.gitignore:28` matches `.env*`) and `.vercel/` is
+  gitignored (`.gitignore:27`); neither is in the pushed diff.
+- New files in the diff (`.vercelignore`, `.gitignore`, `index.html`) contain no
+  env-like or secret-like values.
+
+### 19.7 Aftercare — if anything changes
+
+- If the bare `mushroom-system-app.vercel.app` is ever freed and attached to this
+  project: flip `og:url`, `og:image`, `twitter:image` in `index.html` back to
+  `https://mushroom-system-app.vercel.app/` and re-run `npx vercel --prod`.
+- After ANY Vercel deploy of this repo: re-run the §19.4 probes
+  (`curl -I /`, asset 200s, unauthenticated API 401, login/logout) — they are
+  cheap and they catch cache/`sw.js` drift.
+- iOS Safari on real hardware remains UNVERIFIED (§18.6).
+- Post-deploy sweep cadence remains one-off (§18.6).
