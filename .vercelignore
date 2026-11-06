@@ -1,0 +1,31 @@
+# Vercel deployment = the static Vite SPA only.
+#
+# The Express API under api/ is the local/self-hosted rollback path. It must NOT
+# become serverless functions: the Hobby plan caps a deployment at 12 functions,
+# and it needs Firebase Admin / SQLite envs that are not set here. The browser
+# talks to the Convex HTTP site instead (build-time VITE_CONVEX_SITE_URL).
+api/
+
+# Convex backend source is managed with `npx convex`, never built by Vercel.
+convex/
+
+# Local-only tooling, seeds, and captured data.
+scripts/
+data/
+backups/
+test-results/
+playwright-report/
+blob-report/
+
+# Docs and planning material are not part of the web bundle.
+plan /
+prompts /
+*.md
+firestore-debug.log
+*.log
+
+# Local build output is recreated on Vercel's builders.
+dist/
+
+# Never upload env files (the CLI-added Production env var drives the build).
+.env*

@@ -24,3 +24,5 @@ backups/
 test-results/
 playwright-report/
 blob-report/
+.vercel
+.env*
