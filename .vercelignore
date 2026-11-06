@@ -38,3 +38,14 @@
 
 # Never upload env files (the CLI-added Production env var drives the build).
 /.env*
+
+# Local agent/tool state and build cache — never ship these.
+/.opencode/
+/tsconfig.tsbuildinfo
+/*.tsbuildinfo
+
+# Leftover Firebase client config — the app runs on Convex now; the build
+# does not read these.
+/firebase.json
+/firestore.rules
+/firestore.indexes.json
