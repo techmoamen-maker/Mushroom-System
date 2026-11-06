@@ -1,7 +1,7 @@
 # مكانش الفطر — دليل التسليم (Handover)
 
 **لمين الملف ده؟** لصاحب المزرعة (المالك). مفيش مصطلحات تقنية معقدة، وكل الأوامر والملفات مكتوبة بالإنجليزي عشان تتنفذ زي ما هي.
-**تاريخ:** 5 نوفمبر 2026 · **الفرع:** `migrate-to-convex` · **آخر commit وقت الكتابة:** `6bd9653`
+**تاريخ:** 6 نوفمبر 2026 · **الفرع:** `migrate-to-convex` · **آخر commit وقت الكتابة:** `27a9856`
 
 ---
 
@@ -11,10 +11,11 @@
 |---|---|---|
 | **الباك إند (API + قاعدة البيانات) — production** | `https://dynamic-rabbit-776.convex.site` | **شغال ومتشوف فعلياً** (تم الاختبار يوم 2026-11-05) |
 | **لوحة تحكم Convex (تشوف فيها البيانات والـ logs)** | `https://dashboard.convex.dev` → المشروع `mushroom-system` → الـ deployment اسمه `dynamic-rabbit-776` | محتاج لوجين بحسابك |
-| **الواجهة (الموقع اللي هيفتح من الموبايل)** | `https://mushroom-system-app.vercel.app` | **لسه مش منشورة** — الخطوة الوحيدة المتبقية هي منك (شوف §8) |
+| **الواجهة (الموقع اللي هيفتح من الموبايل)** | `https://mushroom-system-app-phi.vercel.app` | **منشورة وشغالة ومتشوفة فعلياً يوم 2026-11-06** (شوف تحت) |
 | **بيئة التطوير/التجربة (dev)** | `https://tame-lemming-550.convex.site` | للتجارب فقط، مش للبيانات الحقيقية |
 
-**مهم:** الدومين بتاع الواجهة (`mushroom-system-app.vercel.app`) هو المستهدف في الـ PRD، وهو المكتوب أصلاً في `index.html` (`og:url`). لحد ما تنشر على Vercel، مفيش لينك تقدر تفتح منه التطبيق — الباك إند لوحده شغال، بس محدش هيعرف يوصله غير بأوامر.
+**مهم جداً (اسم الدومين):** الـ PRD مستهدف `https://mushroom-system-app.vercel.app/`، والاسم ده **مش تحت سيطرتنا** — فيه deployment قديم مش تبعنا (نسخة أقدم من نفس التطبيق، شكله `bg-slate-50` من غير manifest) بيفرد ماسك. على حسابك مافيش أي custom domains (`npx vercel domains ls` → 0)، والاسم على `vercel.app` بيتاخد أول من يطلب. عشان كده الإنتاج اتنشر على **`https://mushroom-system-app-phi.vercel.app`** (الـ alias اللي Vercel assign اعتبر الفاضي مش متاح). الاتنين الكوكيز/الـ API شغالين عادي مع الـ origin ده، و`og:url`/`og:image` في `index.html` بقوا على الـ `-phi` الرابط عشان المعاينة في واتساب/تيليجرام تشتغل صح. لو اللي ماسكه النسخة القديمة محروق وحرر الاسم، أو اتركب دومين على المشروع، رجّع الـ og urls على الفاضي واعمل redeploy.
+
 
 ---
 
@@ -53,7 +54,7 @@
 
 **الدخول:**
 
-1. افتح الواجهة (لما تنشر؛ §8) → هتلاقي **شاشة القفل**.
+1. افتح `https://mushroom-system-app-phi.vercel.app` → هتلاقي **شاشة القفل**.
 2. اختار المستخدم (مثلاً "الإدارة العامة (مؤمن)").
 3. اكتب الـ 4 أرقام السرية → التطبيق هيفتح.
 4. **الـ token في الذاكرة بس** — أي refresh هيرجعك لشاشة القفل تاني. ده مقصود (حماية)، مش عطل.
@@ -127,14 +128,23 @@ CONVEX_DEPLOYMENT=prod:dynamic-rabbit-776 npx convex deploy
 - الـ logs: `npx convex logs --prod --history 50`
 - **متعملش deploy لتغيير من غير ما الاختبارات تعدي.** والـ Express/Firestore القديم (في `api/`) هو خطة الرجوع بس — متستخدمهوش إلا بأمر صريح منك.
 
-### نشر الواجهة (Vercel) — بعد خطوة الـ login الوحدة:
+### نشر الواجهة (Vercel) — خلصت فعلاً يوم 2026-11-06، واللي ينشر مرة تانية يشتغل كده:
 
 ```bash
-npx vercel login                                              # مرة واحدة — حسابك
-# في إعدادات المشروع على Vercel: Environment Variables → أضف
-#   VITE_CONVEX_SITE_URL = https://dynamic-rabbit-776.convex.site   (production)
-npx vercel --prod                                             # أو merge → main وسيب الـ git integration ينشر
+npx vercel login                                              # اتعمل يوم 2026-11-06 — حسابك (techmoamen-3694)، مش لازم يتكرر على نفس الجهاز
+# المشروع اتعمل خلاص: mushroom-system-app في الـ scope الشخصي بتاعك (techmoamen-3694s-projects)
+# في Environment Variables → production (اتعمل من الـ CLI يوم 2026-11-06):
+#   VITE_CONVEX_SITE_URL = https://dynamic-rabbit-776.convex.site
+npx vercel --prod
 ```
+
+حقائق لازمة قبل أي نشر تاني:
+
+- **`.vercelignore` مش رفاهية — هو اللي بيخلي الـ deploy يعدي:** من غيره Vercel بيعامل الـ 42 ملف في `api/` كـ Serverless Functions (Hobby بيسمح بـ 12 بس) منضيفة، والـ `src/test/` فيه imports من `@/api/...` بتفشل الـ build. ومتتمسحش `src/lib/data/` (الغلطة كانت نمط `data/` مش متجذّر — لازم يبدأ بـ `/` عشان ميمسش `src/lib/data/`).
+- الـ deploy لاقى مشكلة **commit author مش معروف**: الـ 57 commits القديمة كانت معمولة بـ `Mushroom System Release <release@mushroom-system.local>` (إيميل مش بيشير لحساب GitHub). اتغير `git config user.name/user.email` للمشروع ده بس لـ `techmoamen-maker <233749423+techmoamen-maker@users.noreply.github.com>` من غير ما تُعاد كتابة التاريخ. عشان الـ PUSH يتقبل بعد كده، دي أول حاجة تفحص لو حصل HTTP 403 من GitHub.
+- **`og:url`/`og:image`/`twitter:image` في `index.html` دلوقتي على `https://mushroom-system-app-phi.vercel.app/og-image.png`** — لو الاسم `mushroom-system-app.vercel.app` اتحرر واتظهر بالمشروع، رجّعهم على هناك واعمل `npx vercel --prod` تاني.
+- `.env.local` بتشيل متغيرات محلية (منها `VERCEL_OIDC_TOKEN` اللي بيكتبه الـ CLI) — متمشية **ولا تتشاف ولا تتطبع** (gitignored + `.vercelignore`). الـ build ماشتهش على محتواها؛ هي موجودة في dev فقط.
+- الفرع `migrate-to-convex` متصل بالمشروع عن طريق git integration: merge → main هينشر أوتوماتيك.
 
 قبل أي deploy للواجهة، اتأكد إن الـ build متبني على الإنتاج:
 
@@ -143,14 +153,16 @@ VITE_CONVEX_SITE_URL=https://dynamic-rabbit-776.convex.site npm run build
 grep -ri tame-lemming-550 dist/    # لازم يرجع مفيش نتائج
 ```
 
-`vercel.json` جاهز (framework=vite، build=`npm run build`، output=`dist`، SPA rewrites، cache headers). `index.html` فيه `og:url = https://mushroom-system-app.vercel.app/` بالفعل.
+`vercel.json` جاهز (framework=vite، build=`npm run build`، output=`dist`، SPA rewrites، cache headers). `index.html` فيه `og:url = https://mushroom-system-app-phi.vercel.app/` (راجع الجزء اللي فات).
+
 
 ---
 
 ## 6) إيه اللي لسه UNKNOWN / UNVERIFIED
 
 - **iOS Safari بجد (آيفون حقيقي):** مش متختبر. Playwright WebKit مش بيشغّل على الجهاز ده (نواقص مكتبات نظام، ومحتاجة `sudo`/`apt`)، وحتى لو اشتغلت، WebKit بتاع Playwright مش هو Safari بتاع iPhone — سلوك مسح الـ storage والـ service worker على iPhone **محتاج موبايل آبل حقيقي**.
-- **الواجهة على Vercel مش منشورة لسه** — وبالتالي أي سلوك بعد النشر (التثبيت كـ PWA، اللينك الفعلي، الـ analytics) **ماتشافش**.
+- **التفاعل بالكامل من المتصفح ما اتمليش end-to-end على الرابط الحي:** اللي اتعمل هو HTTP probes (الصفحة + الأصول، الـ manifest، الـ service worker) + تسجيل دخول/خروج عن طريق الـ API مباشرة (نفس اللي بيعمله التطبيق). فتح `https://mushroom-system-app-phi.vercel.app` في متصفح بجد والمرور على كل شاشة (الدخول → /dashboard → /cycles → /settings…) **ماتشافش لسه**.
+- **الدومين `mushroom-system-app.vercel.app`:** PRD تستهدفه، بس مش تحت سيطرتنا (شوف §1).
 - **الاستعادة على الإنتاج ماتنفذتش** (الاختبار كان على dev بس).
 - **تشخيص الذكاء الاصطناعي:** متعمد إنه يرجع `501 AI_NOT_CONFIGURED` — مفيش مفتاح AI متظبط، والشاشة بتقول الحقيقة بدل ما تألّف تشخيص.
 - **ترحيل بيانات المزرعة الحقيقية** (من الشيت/النسخة القديمة) ماتعملش — محتاج منك البيانات نفسها ومراجعتها.
@@ -159,18 +171,20 @@ grep -ri tame-lemming-550 dist/    # لازم يرجع مفيش نتائج
 
 ---
 
-## 7) backup للكود نفسه على GitHub ✅ (تعمل يوم 2026-11-05)
+## 7) backup للكود نفسه على GitHub ✅ (تعمل يوم 2026-11-05 + 2026-11-06)
 
 - تم فحص الـ repo و**كل** الـ git history (57 commit) من patterns الأسرار (GitHub tokens, private keys, Convex/Firebase keys, `SESSION_SECRET`, …): **صفر نتايج**.
 - في commit قديم (`61f109c`, مش موجود في فرع `migrate-to-convex`) كان فيه ملف `.env` بقيم `VITE_FIREBASE_*` — دي إعدادات عميل Firebase عامة بالتصميم (مش أسرار)، ومحدش شافها غير على الجهاز ده؛ وماوصلتش للـ remote.
-- الـ remote بتاع المشروع **PRIVATE** (`github.com/techmoamen-maker/Mushroom-System`)، والـ `gh` مسجل دخول → **تم عمل push لفرع `migrate-to-convex`** (49 commit جديد، مفيش سر واحد).
+- الـ remote بتاع المشروع **PRIVATE** (`github.com/techmoamen-maker/Mushroom-System`)، والـ `gh` مسجل دخول → **تم عمل push لفرع `migrate-to-convex`** (49 commit جديد، مفيش سر واحد) يوم 2026-11-05.
+- **2026-11-06:** اتضافت الـ build/verify الخاصة بيوم الـ Vercel: `151fb18` (`.vercelignore` + `.gitignore`) → `15c84b2` (استبعاد `src/test/`) → `5712962` (جذرية كل نمط في `.vercelignore`) → `27a9856` (`og:*` على الرابط الحي + امتدادات `.vercelignore`) → ثم commit تحديث الـ docs دي نفسها. قبل الـ push، فحص الأسرار اتعاد على الشجرة المتعقبة وعلى الفرق غير المدفوع (النتيجة في `REVIEW-REPORT.md` §19).
 
 ---
 
 ## 8) المطلوب منك (قائمة قصيرة — الخطوات اللي محدش يقدر يعملها غيرك)
 
-1. **انشر الواجهة:** `npx vercel login` ← وبعدين أضف `VITE_CONVEX_SITE_URL = https://dynamic-rabbit-776.convex.site` في Environment Variables بتاعة مشروع Vercel (production) ← وبعدين `npx vercel --prod` (أو ادمج `migrate-to-convex` في `main` واسيب الـ integration ينشر). من غير الخطوة دي الموقع مش هيبقى شغال.
+1. **تغيير الدومين للرئيسية `mushroom-system-app.vercel.app` (اختياري — مش مستعجل):** الاسم ده فيه نسخة أقدم ماسك عليه. لو اللي ماسكها أنت، امسح/انقل المشروع القديم من لوحة Vercel → بعدها اربط الاسم بالمشروع ده (Settings → Domains) → واطلب من الوكيل يرجّع `og:url` و`og:image` للدومين الفاضي ويعمل `npx vercel --prod`. أو استنى — `-phi` شغال ومكتمل من غير الخطوة دي.
 2. **غيّر الـ 4 أرقام السرية** من التطبيق (الإعدادات → تغيير الرقم السري) — لأن القديمة منشورة في الكود.
-3. **(اختياري) احذف الـ deployment الفاضي** `enchanted-dotterel-416` من الـ dashboard لو مزعجك.
+3. **جرّب على آيفون حقيقي** — iOS Safari مش متختبر عندنا (شوف §6).
+4. **(اختياري) احذف الـ deployment الفاضي** `enchanted-dotterel-416` من الـ dashboard لو مزعجك.
 
-بعد الخطوات دي (خصوصاً 1)، النظام جاهز تستخدم فيه بيانات حقيقية.
+بعد الخطوات دي (خصوصاً 2)، النظام جاهز تستخدم فيه بيانات حقيقية.
