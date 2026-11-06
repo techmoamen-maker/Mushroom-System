@@ -1,37 +1,40 @@
 # Vercel deployment = the static Vite SPA only.
 #
-# The Express API under api/ is the local/self-hosted rollback path. It must NOT
-# become serverless functions: the Hobby plan caps a deployment at 12 functions,
-# and it needs Firebase Admin / SQLite envs that are not set here. The browser
-# talks to the Convex HTTP site instead (build-time VITE_CONVEX_SITE_URL).
-api/
+# The Express rollback API at the repo ROOT (/api/) must NOT become serverless
+# functions: the Hobby plan caps a deployment at 12 functions and this tree has
+# 42 .ts files, and /api/ needs Firebase Admin / SQLite envs that are not set
+# here anyway. The browser talks to the Convex HTTP site instead, via the
+# build-time VITE_CONVEX_SITE_URL.
+# NOTE: patterns are anchored with a leading slash. An unanchored `data/`
+# also excluded `src/lib/data/` and killed `tsc -b` on Vercel.
+/api/
 
-# Only src/test imports api/ (the component-slice harness uses the in-memory
-# Express repo). Excluding the test tree too means `tsc -b` on Vercel checks
-# the app source and `vite build` bundles only the production graph. Tests are
-# run and typechecked locally and in CI, never on Vercel.
-src/test/
+# Only src/test imports /api/ (the component-slice harness uses the
+# in-memory Express repo). Excluding the test tree too means `tsc -b` on
+# Vercel checks the app source and `vite build` bundles only the production
+# graph. Tests are run and typechecked locally and in CI, never on Vercel.
+/src/test/
 
 # Convex backend source is managed with `npx convex`, never built by Vercel.
-convex/
+/convex/
 
-# Local-only tooling, seeds, and captured data.
-scripts/
-data/
-backups/
-test-results/
-playwright-report/
-blob-report/
+# Local-only tooling, seeds, and captured data (repo root only).
+/scripts/
+/data/
+/backups/
+/test-results/
+/playwright-report/
+/blob-report/
 
 # Docs and planning material are not part of the web bundle.
-plan /
-prompts /
-*.md
-firestore-debug.log
-*.log
+/plan /
+/prompts /
+/*.md
+/firestore-debug.log
+/*.log
 
 # Local build output is recreated on Vercel's builders.
-dist/
+/dist/
 
 # Never upload env files (the CLI-added Production env var drives the build).
-.env*
+/.env*
