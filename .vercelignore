@@ -6,6 +6,12 @@
 # talks to the Convex HTTP site instead (build-time VITE_CONVEX_SITE_URL).
 api/
 
+# Only src/test imports api/ (the component-slice harness uses the in-memory
+# Express repo). Excluding the test tree too means `tsc -b` on Vercel checks
+# the app source and `vite build` bundles only the production graph. Tests are
+# run and typechecked locally and in CI, never on Vercel.
+src/test/
+
 # Convex backend source is managed with `npx convex`, never built by Vercel.
 convex/
 
