@@ -315,7 +315,6 @@ export const recordLockedAttempt = internalMutation({
 export const recordFailure = internalMutation({
   args: {
     userId: v.string(),
-    failedAttempts: v.number(),
     at: v.string(),
     ipHash: v.string(),
     uaHash: v.string(),
@@ -331,11 +330,23 @@ export const recordFailure = internalMutation({
     if (row === null) {
       return { locked: false, lockedUntil: null }
     }
-    const failed = args.failedAttempts
-    const locked = failed >= MAX_LOGIN_ATTEMPTS
-    const lockedUntil = locked
-      ? new Date(Date.parse(args.at) + LOCKOUT_MS).toISOString()
-      : ((row.doc['locked_until'] as string | null | undefined) ?? null)
+    // The increment is computed from the row read inside this mutation, never from a value the
+    // caller read in an earlier `prepareLogin` query. Two login actions racing on one account used
+    // to hand the mutation the same `failed_attempts + 1`, so N parallel guesses recorded one strike
+    // instead of N (concurrent-bypass of the 5-strike lockout). Incrementing from the in-mutation
+    // read makes each failure build on the last write regardless of interleaving.
+    const failed = Number(row.doc['failed_attempts'] ?? 0) + 1
+    const existingLock = row.doc['locked_until'] as string | null | undefined
+    const alreadyLocked =
+      typeof existingLock === 'string' && Date.parse(existingLock) > Date.parse(args.at)
+    const locked = failed >= MAX_LOGIN_ATTEMPTS || alreadyLocked
+    // A caller who keeps guessing while locked must not push the unlock time out forever; the first
+    // lock's moment stands.
+    const lockedUntil = alreadyLocked
+      ? (existingLock as string)
+      : locked
+        ? new Date(Date.parse(args.at) + LOCKOUT_MS).toISOString()
+        : null
     await db.patch('users', row.docId, {
       failed_attempts: failed,
       locked_until: lockedUntil,
@@ -376,17 +387,33 @@ export const completeLogin = internalMutation({
     uaHash: v.string(),
     correlationId: v.string(),
   },
-  returns: v.object({
-    user: userValidator,
-    expiresAt: v.string(),
-  }),
+  returns: v.union(
+    v.object({
+      ok: v.literal(true),
+      value: v.object({
+        user: userValidator,
+        expiresAt: v.string(),
+      }),
+    }),
+    v.object({ ok: v.literal(false), error: serializedErrorValidator }),
+  ),
   handler: async (ctx, args) => {
     const db = genericDb(ctx)
     const userRow = await findRowByAppId(db, 'users', args.userId)
     if (userRow === null) {
-      throw ApiError.make('AUTH_INVALID_PIN')
+      return fail('AUTH_INVALID_PIN')
     }
     const user = userRow.doc
+    // Re-checks what `prepareLogin` read in an earlier query. Between that read and the scrypt
+    // verify, concurrent wrong guesses can have locked the account; without this re-check their
+    // lock never stopped a session whose PIN had already verified.
+    if (user['is_active'] !== true) {
+      return fail('AUTH_USER_INACTIVE')
+    }
+    const lock = user['locked_until'] as string | null | undefined
+    if (typeof lock === 'string' && Date.parse(lock) > Date.parse(args.at)) {
+      return fail('AUTH_LOCKED', { locked_until: lock })
+    }
     await db.patch('users', userRow.docId, {
       failed_attempts: 0,
       locked_until: null,
@@ -430,7 +457,7 @@ export const completeLogin = internalMutation({
       ipHash: args.ipHash,
       sessionId: args.sessionId,
     })
-    return { user: publicUser(user), expiresAt: args.expiresAt }
+    return { ok: true as const, value: { user: publicUser(user), expiresAt: args.expiresAt } }
   },
 })
 

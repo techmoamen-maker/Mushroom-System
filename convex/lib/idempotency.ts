@@ -15,6 +15,12 @@ const TTL_MS = 24 * 60 * 60 * 1000
  * Reserves the key before the business write, then stores the response. Same key
  * and body replays the stored answer; a different body is IDEMPOTENCY_MISMATCH.
  * A failed attempt releases the reservation so the retry is not poisoned.
+ *
+ * The row id is `sha256(endpoint:userId:key)`, not `sha256(key)`. The key alone is
+ * global, so two accountants on two devices racing with the same client-generated
+ * key — trivially likely with hand-typed or clock-derived keys — replayed each
+ * other's money response and collided with IDEMPOTENCY_MISMATCH on different
+ * payloads. Scoping binds the key to the caller and the route it is spent on.
  */
 export async function withIdempotency(
   ctx: MutationCtx,
@@ -22,13 +28,14 @@ export async function withIdempotency(
   rawBody: unknown,
   run: () => Promise<{ status: number; body: unknown }>,
   correlationId: string,
+  scope: { userId: string; endpoint: string },
 ): Promise<IdempotentOutcome> {
   if (key === null || key.trim() === '' || key.length > 200) {
     throw ApiError.make('VALIDATION_FAILED', { field: 'Idempotency-Key', reason: 'required' })
   }
   const db = genericDb(ctx)
   const hash = sha256Hex(stableStringify(rawBody))
-  const id = sha256Hex(key)
+  const id = sha256Hex(`${scope.endpoint}:${scope.userId}:${key}`)
   const now = Date.now()
   const existing = await findRowByAppId(db, 'idempotency_keys', id)
   if (existing !== null) {

@@ -166,11 +166,12 @@ export const login = internalAction({
     const valid =
       user.pin_hash !== null && user.pin_hash !== '' && verifyPinHash(args.pin, user.pin_hash)
     if (!valid) {
+      // No count is sent: `recordFailure` increments from the row it reads inside its own mutation,
+      // so racing guesses cannot all hand it the same base and the lockout cannot be undercounted.
       const failure: { locked: boolean; lockedUntil: string | null } = await ctx.runMutation(
         internal.auth.recordFailure,
         {
           userId: args.userId,
-          failedAttempts: user.failed_attempts + 1,
           at,
           ipHash: args.ipHash,
           uaHash: args.uaHash,
@@ -186,9 +187,8 @@ export const login = internalAction({
     const nowMs = Date.parse(at)
     const sessionId = randomUUID()
     const expiresAt = new Date(tokenExpiry(nowMs)).toISOString()
-    const completed: { user: PublicUser; expiresAt: string } = await ctx.runMutation(
-      internal.auth.completeLogin,
-      {
+    const completed: { ok: true; value: { user: PublicUser; expiresAt: string } } | { ok: false; error: SerializedErr } =
+      await ctx.runMutation(internal.auth.completeLogin, {
         userId: args.userId,
         sessionId,
         at,
@@ -196,18 +196,20 @@ export const login = internalAction({
         ipHash: args.ipHash,
         uaHash: args.uaHash,
         correlationId: args.correlationId,
-      },
-    )
+      })
+    if (!completed.ok) {
+      return { ok: false as const, error: completed.error }
+    }
     const token = buildSessionToken({
       userId: args.userId,
-      role: completed.user.role as never,
+      role: completed.value.user.role as never,
       sessionId,
       issuedAtMs: nowMs,
       expiresAtMs: Date.parse(expiresAt),
     })
     return {
       ok: true as const,
-      value: { token, expires_at: expiresAt, user: completed.user },
+      value: { token, expires_at: expiresAt, user: completed.value.user },
     }
   },
 })
@@ -217,6 +219,8 @@ export const changePin = internalAction({
     token: v.string(),
     currentPin: v.string(),
     newPin: v.string(),
+    ipHash: v.optional(v.string()),
+    uaHash: v.optional(v.string()),
     correlationId: v.string(),
   },
   returns: okResultValidator,
@@ -239,7 +243,26 @@ export const changePin = internalAction({
     if (pinRow === null || pinRow.pinHash === null || pinRow.pinHash === '') {
       return err('AUTH_INVALID_PIN')
     }
+    // One clock read for the whole action: the failed-attempt stamp and the pin-change stamp are
+    // the same instant, and the determinism gate counts clock reads per file.
+    const now = new Date().toISOString()
     if (!verifyPinHash(args.currentPin, pinRow.pinHash)) {
+      // A wrong current PIN here is a guess at the secret even though the session already proved
+      // the caller: with a token in hand, nothing stopped repeated guessing and never locking.
+      // Counting it makes this surface share the login lockout.
+      const failure: { locked: boolean; lockedUntil: string | null } = await ctx.runMutation(
+        internal.auth.recordFailure,
+        {
+          userId: auth.value.user.id,
+          at: now,
+          ipHash: args.ipHash ?? 'unknown',
+          uaHash: args.uaHash ?? 'unknown',
+          correlationId: args.correlationId,
+        },
+      )
+      if (failure.locked) {
+        return err('AUTH_LOCKED', { locked_until: failure.lockedUntil })
+      }
       return err('AUTH_INVALID_PIN')
     }
     const pinHash = hashPin(args.newPin)
@@ -247,7 +270,7 @@ export const changePin = internalAction({
       userId: auth.value.user.id,
       sessionId: auth.value.sessionId,
       pinHash,
-      at: new Date().toISOString(),
+      at: now,
       correlationId: args.correlationId,
     })
   },

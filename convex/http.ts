@@ -4,6 +4,7 @@ import { internal } from './_generated/api'
 import {
   apiPath,
   authenticateRequest,
+  bodyCapFor,
   bodyTooLarge,
   clientHashes,
   correlationId,
@@ -28,31 +29,32 @@ import {
 
 const http = httpRouter()
 
-function reply(result: HandlerResult, correlation: string): Response {
+function reply(result: HandlerResult, correlation: string, request: Request): Response {
   if ('error' in result) {
-    return errorResponse(result.error, correlation)
+    return errorResponse(result.error, correlation, request)
   }
-  return jsonResponse(result.body ?? null, result.status, correlation, result.headers)
+  return jsonResponse(result.body ?? null, result.status, correlation, result.headers, request)
 }
 
 async function runSafely(
+  request: Request,
   correlation: string,
   fn: () => Promise<HandlerResult>,
 ): Promise<Response> {
   try {
-    return reply(await fn(), correlation)
+    return reply(await fn(), correlation, request)
   } catch (err) {
     if (!(err instanceof ApiError)) {
       console.error('unhandled api error', err)
     }
-    return errorResponse(serializeError(err), correlation)
+    return errorResponse(serializeError(err), correlation, request)
   }
 }
 
 http.route({
   pathPrefix: '/api/',
   method: 'OPTIONS',
-  handler: httpAction(async () => optionsResponse()),
+  handler: httpAction(async (_ctx, request) => optionsResponse(request)),
 })
 
 http.route({
@@ -60,7 +62,7 @@ http.route({
   method: 'GET',
   handler: httpAction(async (ctx, request) => {
     const correlation = correlationId()
-    return await runSafely(correlation, async () => {
+    return await runSafely(request, correlation, async () => {
       const { path, params } = pathAndQuery(request)
       const sub = apiPath(path)
       if (sub === null) {
@@ -175,7 +177,7 @@ http.route({
   method: 'POST',
   handler: httpAction(async (ctx, request) => {
     const correlation = correlationId()
-    return await runSafely(correlation, async () => {
+    return await runSafely(request, correlation, async () => {
       const { path } = pathAndQuery(request)
       const sub = apiPath(path)
       if (sub === null) {
@@ -184,8 +186,11 @@ http.route({
       if (bodyTooLarge(request, path)) {
         return { error: { code: 'PAYLOAD_TOO_LARGE' } }
       }
-      const parsed = await readJsonBody(request)
+      const parsed = await readJsonBody(request, bodyCapFor(path))
       if (!parsed.ok) {
+        if (parsed.tooLarge === true) {
+          return { error: { code: 'PAYLOAD_TOO_LARGE' } }
+        }
         return { error: { code: 'VALIDATION_FAILED' } }
       }
       const body = (parsed.body ?? {}) as Record<string, unknown>
@@ -251,10 +256,13 @@ http.route({
         if (!isPinCode(current) || !isPinCode(next)) {
           return { error: { code: 'VALIDATION_FAILED' } }
         }
+        const { ipHash, uaHash } = clientHashes(request)
         const result = await ctx.runAction(internal.auth_node.changePin, {
           token,
           currentPin: current,
           newPin: next,
+          ipHash,
+          uaHash,
           correlationId: correlation,
         })
         if (!result.ok) {
@@ -300,7 +308,7 @@ http.route({
   method: 'PATCH',
   handler: httpAction(async (ctx, request) => {
     const correlation = correlationId()
-    return await runSafely(correlation, async () => {
+    return await runSafely(request, correlation, async () => {
       const { path } = pathAndQuery(request)
       const sub = apiPath(path)
       if (sub === null) {
@@ -309,8 +317,11 @@ http.route({
       if (bodyTooLarge(request, path)) {
         return { error: { code: 'PAYLOAD_TOO_LARGE' } }
       }
-      const parsed = await readJsonBody(request)
+      const parsed = await readJsonBody(request, bodyCapFor(path))
       if (!parsed.ok) {
+        if (parsed.tooLarge === true) {
+          return { error: { code: 'PAYLOAD_TOO_LARGE' } }
+        }
         return { error: { code: 'VALIDATION_FAILED' } }
       }
       const auth = await authenticateRequest(ctx, request)
@@ -358,7 +369,7 @@ http.route({
   method: 'DELETE',
   handler: httpAction(async (ctx, request) => {
     const correlation = correlationId()
-    return await runSafely(correlation, async () => {
+    return await runSafely(request, correlation, async () => {
       const { path } = pathAndQuery(request)
       const sub = apiPath(path)
       if (sub === null) {

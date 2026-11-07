@@ -435,6 +435,7 @@ export const createInvoice = internalMutation({
           }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'sales:createInvoice' },
       )
     })
   },
@@ -688,6 +689,7 @@ export const createPayment = internalMutation({
           }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'sales:createPayment' },
       )
     })
   },
@@ -799,6 +801,7 @@ export const createReturn = internalMutation({
           }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'sales:createReturn' },
       )
     })
   },

@@ -174,6 +174,7 @@ export const create = internalMutation({
           return { status: 201, body: { data: sanitizeDoc(config, created) } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: `data:create:${args.segment}` },
       )
     })
   },

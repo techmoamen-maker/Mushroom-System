@@ -7,12 +7,48 @@ import { newId } from './lib/crypto'
 import type { UserRole } from './lib/constants'
 
 export const CORS_HEADERS: Record<string, string> = {
-  'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'access-control-allow-headers':
     'accept, content-type, authorization, idempotency-key, if-match, x-correlation-id',
   'access-control-expose-headers': 'idempotent-replay, x-correlation-id, retry-after',
   'access-control-max-age': '86400',
+}
+
+/**
+ * The set of origins the API answers for. The earlier `'access-control-allow-origin': '*'` let any
+ * site in any browser read API responses it could trick a signed-in session into making; the app
+ * talks to this backend only from its own Vercel origin (and localhost in development), so those
+ * are the only origins ever reflected. A future custom domain is added here deliberately.
+ */
+const ALLOWED_APP_ORIGINS = new Set([
+  'https://mushroom-system-app-phi.vercel.app',
+  'https://mushroom-system-app.vercel.app',
+])
+
+const DEV_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+const VERCEL_ORIGIN_RE = /^https:\/\/[a-z0-9][a-z0-9-]*\.vercel\.app$/i
+
+export function corsOrigin(request: Request | null | undefined): string | null {
+  if (request === null || request === undefined) {
+    return null
+  }
+  const origin = (request.headers.get('origin') ?? '').trim()
+  if (origin === '') {
+    return null
+  }
+  if (ALLOWED_APP_ORIGINS.has(origin) || DEV_ORIGIN_RE.test(origin) || VERCEL_ORIGIN_RE.test(origin)) {
+    return origin
+  }
+  return null
+}
+
+function corsHeaders(request: Request | null | undefined): Record<string, string> {
+  const headers: Record<string, string> = { ...CORS_HEADERS, vary: 'Origin' }
+  const origin = corsOrigin(request)
+  if (origin !== null) {
+    headers['access-control-allow-origin'] = origin
+  }
+  return headers
 }
 
 export interface RouteAuth {
@@ -38,11 +74,12 @@ export function jsonResponse(
   status: number,
   correlation: string,
   headers: Record<string, string> = {},
+  request: Request | null | undefined = null,
 ): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), {
     status,
     headers: {
-      ...CORS_HEADERS,
+      ...corsHeaders(request),
       'content-type': 'application/json; charset=utf-8',
       'x-correlation-id': correlation,
       // Measured in Playwright's Firefox: an API answer with no freshness information is replayed from the
@@ -54,7 +91,11 @@ export function jsonResponse(
   })
 }
 
-export function errorResponse(error: SerializedError, correlation: string): Response {
+export function errorResponse(
+  error: SerializedError,
+  correlation: string,
+  request: Request | null | undefined = null,
+): Response {
   const [, message, retryable] = ERROR_CODES[error.code]
   const body: Record<string, unknown> = {
     error: {
@@ -72,11 +113,11 @@ export function errorResponse(error: SerializedError, correlation: string): Resp
       headers['retry-after'] = String(Math.max(1, Math.ceil(retryAfterMs / 1000)))
     }
   }
-  return jsonResponse(body, httpStatusOf(error), correlation, headers)
+  return jsonResponse(body, httpStatusOf(error), correlation, headers, request)
 }
 
-export function optionsResponse(): Response {
-  return new Response(null, { status: 204, headers: CORS_HEADERS })
+export function optionsResponse(request: Request | null | undefined = null): Response {
+  return new Response(null, { status: 204, headers: corsHeaders(request) })
 }
 
 export function bearerToken(request: Request): string | null {
@@ -115,7 +156,14 @@ export async function authenticateRequest(
 export function clientHashes(request: Request): { ipHash: string; uaHash: string } {
   const forwarded = request.headers.get('x-forwarded-for')
   const realIp = request.headers.get('x-real-ip')
-  const ip = forwarded !== null ? (forwarded.split(',')[0] ?? '').trim() : (realIp ?? 'unknown')
+  // The leftmost XFF entry is what the client claims to be; proxies append as they relay, so the
+  // last entry is the hop that most recently touched this stack and cannot be invented by the
+  // requester past the first trusted proxy hop. Rate limits keyed on the leftmost value were
+  // bypassable by putting a fresh fake IP first (see SECURITY-REPORT.md).
+  const ip =
+    forwarded !== null
+      ? (forwarded.split(',').at(-1) ?? '').trim()
+      : (realIp ?? 'unknown')
   return {
     ipHash: sha256Hex(ip === '' ? 'unknown' : ip),
     uaHash: sha256Hex(request.headers.get('user-agent') ?? 'unknown'),
@@ -192,10 +240,56 @@ export function bodyTooLarge(request: Request, path: string): boolean {
   return Number.parseInt(length, 10) > bodyCapFor(path)
 }
 
-export type JsonBodyOutcome = { ok: true; body: unknown } | { ok: false }
+export type JsonBodyOutcome =
+  | { ok: true; body: unknown }
+  | { ok: false; tooLarge?: boolean }
 
-export async function readJsonBody(request: Request): Promise<JsonBodyOutcome> {
-  const text = await request.text()
+/**
+ * Reads the body under an explicit byte cap. The earlier version read the whole body (`request.text()`)
+ * and relied solely on the client-declared `content-length` for the cap, which a chunked or
+ * length-less request bypasses by announcing nothing. This version counts bytes as they arrive
+ * and aborts the moment they exceed the cap, whatever the headers say.
+ */
+export async function readJsonBody(
+  request: Request,
+  maxBytes: number = DEFAULT_BODY_CAP,
+): Promise<JsonBodyOutcome> {
+  const reader = request.body?.getReader()
+  if (reader === null || reader === undefined) {
+    const text = await request.text()
+    if (text.trim() === '') {
+      return { ok: true, body: undefined }
+    }
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      return { ok: false, tooLarge: true }
+    }
+    try {
+      return { ok: true, body: JSON.parse(text) }
+    } catch {
+      return { ok: false }
+    }
+  }
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      break
+    }
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      return { ok: false, tooLarge: true }
+    }
+    chunks.push(value)
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  const text = new TextDecoder().decode(merged)
   if (text.trim() === '') {
     return { ok: true, body: undefined }
   }
