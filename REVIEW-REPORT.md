@@ -246,7 +246,7 @@ there are grep gates for `localStorage`, physical-direction utilities, float mon
 | Real browser / RTL rendering | No Playwright/Cypress installed; no dev server started in this read-only review | CSS/layout regressions, bidi isolation and touch targets are verified only by static gates and jsdom |
 | Firestore rules enforcement | No Java, no `firebase-tools`, no emulator block | an actor with a real Firebase key using REST directly bypasses the API; rules remain text-verified only |
 | Firestore adapter runtime | Cannot run against a project (`.firebaserc` empty) | P0-1/P0-4 proven by reading, not by execution |
-| Live deploy | No linked project, `vercel.json` has no API function | deployment and env-var correctness unverified |
+| Live deploy | Linked Vercel project `mushroom-system-app`; `vercel.json` SPA only (no functions); `VITE_CONVEX_SITE_URL=https://dynamic-rabbit-776.convex.site` | Deployed to `https://mushroom-system-app-phi.vercel.app` (commit `7d898a0`, branch `migrate-to-convex` pushed). Verified: page/assets/manifest/service worker = 200; unauthenticated Convex API = 401; new design live (More menu التشغيل/الإدارة/أدوات, invoice draft summary, status chips `الحالة`). PWA cache versioned `mushroom-shell-v2` with update flow. Full browser E2E and demo login not re-attempted (UNVERIFIED). |
 | `api/routes/ai.ts` | Returns 501 by design | the feature is absent, not broken |
 | 29 screens / most components | Not line-reviewed; UI review limited to the paths above | presentation defects outside R1-R7 may exist |
 | `scripts/import-legacy.ts`, `hash-pins.ts`, `prune-telemetry.ts` | Skimmed only | migration tooling untested |
