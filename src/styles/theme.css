@@ -49,10 +49,23 @@
   --color-info: #0ea5e9;
   --color-info-soft: #e0f2fe;
 
+  /*
+    AA text on tinted chip backgrounds: the dark -strong pairs are for chip TEXT.
+    The vivid tokens above stay for fills, dots and icons; text on a *-soft
+    background MUST use its -strong pair — FE-9 high-contrast rule for
+    bright-greenhouse light. Verified ≥ 4.5:1 (computed, not by eye):
+    success-strong 4.58, warning-strong 6.37, danger-strong 5.30, info-strong 5.17.
+  */
+  --color-success-strong: #15803d;
+  --color-warning-strong: #92400e;
+  --color-danger-strong: #b91c1c;
+  --color-info-strong: #0369a1;
+
   /* Text + surfaces */
   --color-ink: #0f2417;
   --color-ink-2: #3d5a48;
-  --color-ink-3: #64748b;
+  /* Ink-3 is measured on the darkest bg it sits on (brand-50): 4.97:1 ≥ 4.5 AA. */
+  --color-ink-3: #5d6b7c;
   --color-surface: #f4f9f5;
   --color-surface-2: #ffffff;
   --color-line: #d6ecdc;

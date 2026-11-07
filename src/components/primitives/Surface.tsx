@@ -25,11 +25,12 @@ export function Card({
 type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
 
 const CHIP_TONES: Record<Tone, string> = {
+  // Text uses the -strong pairs so chip text passes AA (≥ 4.5:1) on the soft bg.
   neutral: 'bg-brand-50 text-ink-2',
-  success: 'bg-success-soft text-success',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-  info: 'bg-info-soft text-info',
+  success: 'bg-success-soft text-success-strong',
+  warning: 'bg-warning-soft text-warning-strong',
+  danger: 'bg-danger-soft text-danger-strong',
+  info: 'bg-info-soft text-info-strong',
 }
 
 export function Chip({
