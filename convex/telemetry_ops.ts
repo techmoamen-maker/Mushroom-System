@@ -563,6 +563,7 @@ export const manualReading = internalMutation({
           }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'telemetry:manual' },
       )
     })
   },

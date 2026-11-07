@@ -236,6 +236,7 @@ export const create = internalMutation({
           return { status: 201, body: { data: created } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'cycles:create' },
       )
     })
   },

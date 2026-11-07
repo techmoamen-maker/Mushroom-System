@@ -257,6 +257,7 @@ export const issue = internalMutation({
           return { status: 201, body: { data: created } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'inventory:issue' },
       )
     })
   },
@@ -310,6 +311,7 @@ export const receive = internalMutation({
           return { status: 201, body: { data: created } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'inventory:receive' },
       )
     })
   },
@@ -375,6 +377,7 @@ export const adjust = internalMutation({
           return { status: 201, body: { data: created } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'inventory:adjust' },
       )
     })
   },
@@ -434,6 +437,7 @@ export const waste = internalMutation({
           return { status: 201, body: { data: created } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'inventory:waste' },
       )
     })
   },

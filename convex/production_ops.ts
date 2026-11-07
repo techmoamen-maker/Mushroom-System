@@ -70,6 +70,7 @@ export const bulkCreate = internalMutation({
           return { status: 201, body: { data: created } }
         },
         args.correlationId,
+        { userId: args.userId, endpoint: 'production:bulkCreate' },
       )
     })
   },
