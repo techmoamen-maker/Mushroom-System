@@ -86,7 +86,7 @@ export function CustomersScreen(): React.JSX.Element {
       cell: (row) => {
         const balance = customerBalance(row)
         return balance === null ? (
-          <span className="text-ink-3">{COPY.common.notAvailable}</span>
+          <span className="text-ink-3">{COPY.sales.notPublished}</span>
         ) : (
           <Bdi className="font-semibold tabular-nums">{balance}</Bdi>
         )

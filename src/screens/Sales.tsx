@@ -80,7 +80,7 @@ export function SalesScreen(): React.JSX.Element {
       cell: (row) => {
         const money = serverMoney(row.outstanding_piastres)
         return money === null ? (
-          <span className="text-ink-3">{COPY.common.notAvailable}</span>
+          <span className="text-ink-3">{COPY.sales.notPublished}</span>
         ) : (
           <Bdi className="font-semibold tabular-nums">{money}</Bdi>
         )
