@@ -314,7 +314,7 @@ export function Shell(): React.JSX.Element {
       {/* Phone tab bar — More opens the permission-filtered sheet. */}
       <nav
         aria-label={COPY.nav.barLabel}
-        className="fixed inset-x-0 bottom-0 z-40 flex h-[var(--size-bar)] border-t border-line bg-surface-2 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(var(--size-bar)+var(--safe-inset-bottom))] pb-[var(--safe-inset-bottom)] border-t border-line bg-surface-2 md:hidden"
       >
         {PRIMARY.filter((entry) => isAllowed(entry, session)).map((entry) => (
           <NavLink key={entry.to} to={entry.to} end={entry.end} className={({ isActive }) => tabClasses(isActive)}>
