@@ -443,9 +443,16 @@ export class Runtime {
     }
   }
 
-  /** Sign-out clears the memory-only token and leaves the cache for the next user. */
+  /** Sign-out clears the memory-only token and wipes the local cache so the
+   *  next user who opens the lock screen cannot read the previous user's rows.
+   *  The sync engine repopulates from the server after the next login. */
   clearSession(): void {
     this.api.setToken(null)
+    void (async () => {
+      for (const table of this.db.tables) {
+        await table.clear()
+      }
+    })()
     this.update({ lastSyncAt: null, lastErrorCode: null, lastErrorMessage: null })
   }
 }
