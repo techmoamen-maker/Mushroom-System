@@ -143,28 +143,50 @@ export function InventoryIssueScreen(): React.JSX.Element {
           />
         )}
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label={COPY.inventory.destination}>
-          {destinations.length === 0 ? (
-            <p role="status" className="text-sm text-ink-3">
-              {COPY.cycle.empty}
-            </p>
-          ) : null}
-          {destinations.map((cycle) => {
-            const code = chambers.rows.find((chamber) => chamber.id === cycle.greenhouse_id)?.code ?? null
-            return (
-              <Button
-                key={cycle.id}
-                variant={cycleId === cycle.id ? 'primary' : 'secondary'}
-                aria-pressed={cycleId === cycle.id}
-                onClick={() => {
-                  setCycleId(cycle.id)
-                }}
-              >
-                <Bdi>{`${cycle.batch_id ?? cycle.cycle_number}${code === null ? '' : ` — ${code}`}`}</Bdi>
-              </Button>
-            )
-          })}
-        </div>
+        {destinations.length <= 8 ? (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={COPY.inventory.destination}>
+            {destinations.length === 0 ? (
+              <p role="status" className="text-sm text-ink-3">
+                {COPY.cycle.empty}
+              </p>
+            ) : null}
+            {destinations.map((cycle) => {
+              const code = chambers.rows.find((chamber) => chamber.id === cycle.greenhouse_id)?.code ?? null
+              return (
+                <Button
+                  key={cycle.id}
+                  variant={cycleId === cycle.id ? 'primary' : 'secondary'}
+                  aria-pressed={cycleId === cycle.id}
+                  onClick={() => {
+                    setCycleId(cycle.id)
+                  }}
+                >
+                  <Bdi>{`${cycle.batch_id ?? cycle.cycle_number}${code === null ? '' : ` — ${code}`}`}</Bdi>
+                </Button>
+              )
+            })}
+          </div>
+        ) : (
+          <div role="group" aria-label={COPY.inventory.destination}>
+            <Select
+              id="issue-destination"
+              label={COPY.inventory.destination}
+              value={cycleId}
+              options={destinations.map((cycle) => {
+                const code = chambers.rows.find((chamber) => chamber.id === cycle.greenhouse_id)?.code ?? null
+                return {
+                  value: cycle.id,
+                  label: `${cycle.batch_id ?? cycle.cycle_number}${code === null ? '' : ` — ${code}`}`,
+                }
+              })}
+              placeholder={COPY.sales.pickCycle}
+              error={errors.cycleId ?? null}
+              onChange={(value) => {
+                setCycleId(value)
+              }}
+            />
+          </div>
+        )}
         {errors.cycleId === undefined ? null : (
           <p role="alert" className="text-xs font-semibold text-danger">
             {errors.cycleId}
