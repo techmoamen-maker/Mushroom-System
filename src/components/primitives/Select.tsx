@@ -45,6 +45,12 @@ export function Select({
   const [search, setSearch] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const listRef = useRef<HTMLUListElement | null>(null)
+  // A keyboard dismissal (Enter/Escape) refocuses the trigger inside the key
+  // gesture, so the gesture's own activation click lands on the trigger next.
+  // Swallow exactly that one click or the listbox reopens at once.
+  const skipTriggerClickRef = useRef(false)
   const wantsFilter = filterable ?? options.length > 8
   const errorId = `${fieldId}-error`
 
@@ -56,6 +62,14 @@ export function Select({
     }
     return options.filter((option) => option.label.toLowerCase().includes(term))
   }, [options, search])
+
+  const close = (): void => {
+    setOpen(false)
+    setSearch('')
+    if (triggerRef.current !== null) {
+      triggerRef.current.focus()
+    }
+  }
 
   useEffect(() => {
     if (!open) {
@@ -110,8 +124,7 @@ export function Select({
       return
     }
     onChange(option.value)
-    setOpen(false)
-    setSearch('')
+    close()
   }
 
   return (
@@ -122,14 +135,26 @@ export function Select({
       <button
         type="button"
         id={fieldId}
+        ref={triggerRef}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-invalid={error !== null}
         aria-describedby={error === null ? undefined : errorId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          if (skipTriggerClickRef.current) {
+            skipTriggerClickRef.current = false
+            return
+          }
+          setOpen((current) => !current)
+        }}
+        onPointerDown={() => {
+          // A genuine pointer press clears any pending click-swallow.
+          skipTriggerClickRef.current = false
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') {
+          skipTriggerClickRef.current = false
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             setOpen(true)
           }
@@ -156,6 +181,10 @@ export function Select({
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
+                  event.preventDefault()
+                  close()
+                }
+                if (event.key === 'Tab') {
                   setOpen(false)
                 }
                 if (event.key === 'ArrowDown') {
@@ -166,9 +195,21 @@ export function Select({
                   event.preventDefault()
                   setActiveIndex((index) => Math.max(0, index - 1))
                 }
+                if (event.key === 'Home' && visible.length > 0) {
+                  event.preventDefault()
+                  setActiveIndex(0)
+                }
+                if (event.key === 'End' && visible.length > 0) {
+                  event.preventDefault()
+                  setActiveIndex(visible.length - 1)
+                }
                 if (event.key === 'Enter') {
+                  event.preventDefault()
                   const option = visible[activeIndex]
                   if (option !== undefined) {
+                    // Enter-pick refocuses the trigger inside the key gesture,
+                    // so swallow the activation click the gesture dispatches next.
+                    skipTriggerClickRef.current = true
                     pick(option)
                   }
                 }
@@ -176,7 +217,58 @@ export function Select({
               className="w-full bg-transparent py-2 text-sm text-ink outline-none"
             />
           </div>
-          <ul role="listbox" aria-label={label} className="max-h-56 overflow-y-auto">
+          <ul
+            role="listbox"
+            aria-label={label}
+            ref={listRef}
+            onKeyDown={(event) => {
+              // Option buttons carry focus; keep arrows/Home/End working there too.
+              const focusAt = (index: number): void => {
+                const enabled = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]:not(:disabled)') ?? [])
+                if (enabled.length === 0) {
+                  return
+                }
+                const target = enabled[Math.max(0, Math.min(index, enabled.length - 1))]
+                if (target === undefined) {
+                  return
+                }
+                const visibleIndex = visible.findIndex((option) => option.value === target.dataset.value)
+                if (visibleIndex >= 0) {
+                  setActiveIndex(visibleIndex)
+                }
+                target.focus()
+                // jsdom has no scrollIntoView; browsers keep the arrow-walk visible.
+                if (typeof target.scrollIntoView === 'function') {
+                  target.scrollIntoView({ block: 'nearest' })
+                }
+              }
+              const currentIndex = (): number => {
+                const enabled = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]:not(:disabled)') ?? [])
+                return enabled.indexOf(document.activeElement as HTMLButtonElement)
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                close()
+              }
+              if (event.key === 'Tab') {
+                setOpen(false)
+              }
+              if (event.key === 'ArrowDown') {
+                focusAt(currentIndex() + 1)
+              }
+              if (event.key === 'ArrowUp') {
+                focusAt(currentIndex() - 1)
+              }
+              if (event.key === 'Home') {
+                focusAt(0)
+              }
+              if (event.key === 'End') {
+                const enabled = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]:not(:disabled)') ?? [])
+                focusAt(enabled.length - 1)
+              }
+            }}
+            className="max-h-56 overflow-y-auto"
+          >
             {visible.length === 0 ? <li role="presentation" className="px-2 py-3 text-sm text-ink-3">{COPY.common.noResults}</li> : null}
             {visible.map((option, index) => (
               <li key={option.value} role="presentation">
@@ -184,9 +276,11 @@ export function Select({
                 <button
                   type="button"
                   role="option"
+                  data-value={option.value}
                   aria-selected={option.value === value}
                   disabled={option.disabled === true}
                   onClick={() => pick(option)}
+                  onFocus={() => setActiveIndex(index)}
                   className={`flex w-full flex-col rounded-[var(--radius-field)] px-2 py-2 text-start text-sm hover:bg-brand-50 disabled:text-ink-3 ${
                     index === activeIndex ? 'bg-brand-50' : ''
                   }`}
