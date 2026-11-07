@@ -140,7 +140,7 @@ describe('invoice list (§4.15)', () => {
     expect(screen.getByText(moneyEgp(0))).toBeInTheDocument()
     expect(screen.getByText('INV-2026-0142').closest('bdi[dir="ltr"]')).not.toBeNull()
     // The row the server never priced has no figure to show, so nothing is added up here.
-    expect(screen.getAllByText(COPY.common.notAvailable)).toHaveLength(1)
+    expect(screen.getAllByText(COPY.sales.notPublished)).toHaveLength(1)
 
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3))
     expect(allChip()).toHaveTextContent('2')
@@ -521,8 +521,9 @@ describe('customers (§4.18)', () => {
     expect(screen.getByText(moneyEgp(CUSTOMER.credit_limit_piastres))).toBeInTheDocument()
     expect(screen.getByText(moneyEgp(250_000))).toBeInTheDocument()
     // `customerConfig` publishes no balance at all, so nothing is summed on the device: two
-    // balances and the one customer with no phone are the only «—» cells there are.
-    expect(screen.getAllByText(COPY.common.notAvailable)).toHaveLength(3)
+    // balances are now «not published» and the one customer with no phone is the only «—».
+    expect(screen.getAllByText(COPY.sales.notPublished)).toHaveLength(2)
+    expect(screen.getAllByText(COPY.common.notAvailable)).toHaveLength(1)
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3))
   })
 
