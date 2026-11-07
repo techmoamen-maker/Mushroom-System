@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-07T00:00:00.000Z",
+  "title": "Design System: Mushroom System",
+  "extensions": {
+    "colorMeta": {
+      "greenhouse-leaf": { "role": "primary", "displayName": "Greenhouse Leaf", "canonical": "#2f8a52", "tonalRamp": ["#16301f", "#1d3f28", "#1f6f40", "#2f8a52", "#4ea36c", "#7fc094", "#aed9bb", "#d6ecdc", "#eef7f0"] },
+      "greenhouse-leaf-deep": { "role": "primary", "displayName": "Greenhouse Leaf Deep", "canonical": "#1f6f40", "tonalRamp": ["#16301f", "#1d3f28", "#1f6f40", "#2f8a52", "#4ea36c", "#7fc094", "#aed9bb", "#d6ecdc", "#eef7f0"] },
+      "greenhouse-leaf-ink": { "role": "primary", "displayName": "Greenhouse Leaf Ink", "canonical": "#1d3f28", "tonalRamp": ["#16301f", "#1d3f28", "#1f6f40", "#2f8a52", "#4ea36c", "#7fc094", "#aed9bb", "#d6ecdc", "#eef7f0"] },
+      "harvest-gold": { "role": "secondary", "displayName": "Harvest Gold", "canonical": "#c9a227", "tonalRamp": ["#4d3d0e", "#7a6116", "#c9a227", "#e6c65a", "#f4e38c", "#faf3bf"] },
+      "seed-green-ink": { "role": "neutral", "displayName": "Seed-Green Ink", "canonical": "#0f2417", "tonalRamp": ["#0f2417", "#16301f", "#1d3f28", "#3d5a48"] },
+      "green-slate-ink": { "role": "neutral", "displayName": "Green-Slate Ink", "canonical": "#3d5a48", "tonalRamp": ["#0f2417", "#16301f", "#3d5a48", "#64748b"] },
+      "cool-slate-ink": { "role": "neutral", "displayName": "Cool-Slate Ink", "canonical": "#64748b", "tonalRamp": ["#334155", "#64748b", "#94a3b8", "#e2e8f0"] },
+      "mist-greenhouse": { "role": "neutral", "displayName": "Mist Greenhouse", "canonical": "#f4f9f5", "tonalRamp": ["#d6ecdc", "#e6f2e8", "#f4f9f5", "#ffffff"] },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#ffffff", "tonalRamp": ["#ffffff"] },
+      "leaf-line": { "role": "neutral", "displayName": "Leaf Line", "canonical": "#d6ecdc", "tonalRamp": ["#aed9bb", "#d6ecdc", "#eef7f0"] },
+      "success": { "role": "semantic", "displayName": "Success Green", "canonical": "#16a34a", "tonalRamp": ["#14532d", "#16a34a", "#4ade80", "#dcfce7"] },
+      "warning": { "role": "semantic", "displayName": "Warning Amber", "canonical": "#f59e0b", "tonalRamp": ["#78350f", "#f59e0b", "#fcd34d", "#fef3c7"] },
+      "danger": { "role": "semantic", "displayName": "Danger Red", "canonical": "#dc2626", "tonalRamp": ["#7f1d1d", "#dc2626", "#f87171", "#fee2e2"] },
+      "info": { "role": "semantic", "displayName": "Info Sky", "canonical": "#0ea5e9", "tonalRamp": ["#0c4a6e", "#0ea5e9", "#7dd3fc", "#e0f2fe"] },
+      "chamber-sanitation": { "role": "status", "displayName": "Sanitation Morning", "canonical": "#38bdf8", "tonalRamp": ["#0369a1", "#38bdf8", "#bae6fd", "#e0f2fe"] },
+      "chamber-cropping": { "role": "status", "displayName": "Cropping Green", "canonical": "#22c55e", "tonalRamp": ["#14532d", "#22c55e", "#86efac", "#dcfce7"] },
+      "chamber-steam-out": { "role": "status", "displayName": "Steam-Out Orange", "canonical": "#fb923c", "tonalRamp": ["#9a3412", "#fb923c", "#fed7aa", "#ffedd5"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Lock screen identity only." },
+      "headline": { "displayName": "Headline", "purpose": "StatCard values — the money and numbers voice." },
+      "title": { "displayName": "Title", "purpose": "Screen and section titles in readable brand green." },
+      "body": { "displayName": "Body", "purpose": "General copy; relaxed line height for Arabic shapes." },
+      "label": { "displayName": "Label", "purpose": "Field labels, buttons, card titles." },
+      "caption": { "displayName": "Caption", "purpose": "Chips, hints, timestamps." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 2px 0 rgb(15 36 23 / 0.08), 0 1px 3px 0 rgb(15 36 23 / 0.06)", "purpose": "Resting Card lift, paired with a 1px Leaf-Line border." },
+      { "name": "modal", "value": "0 8px 24px 0 rgb(15 36 23 / 0.16)", "purpose": "Sheets, dialogs, floating layers above the page." }
+    ],
+    "motion": [
+      { "name": "shimmer", "value": "shimmer 1.4s ease-in-out infinite (opacity 0.45↔0.9)", "purpose": "Skeleton placeholders." },
+      { "name": "sheet-in", "value": "translateY(12px)→0 + opacity, 180ms ease-out", "purpose": "Sheets and dialogs entering." },
+      { "name": "toast-in", "value": "translateY(8px)→0, 160ms ease-out", "purpose": "Toast entries." },
+      { "name": "shake", "value": "translateX ±6px, 260ms ease-in-out", "purpose": "Wrong PIN feedback on the digit row." },
+      { "name": "spin-slow", "value": "rotate 360°, 1s linear infinite", "purpose": "Loading spinner in buttons." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px — bottom bar → right-edge sidebar + 1200px content cap" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The product acting: deep leaf fill, white Cairo semibold, 44px min, 150ms color transition.",
+      "html": "<div dir=\"rtl\"><button class=\"ds-btn-primary\">حفظ البيانات</button></div>",
+      "css": ".ds-btn-primary { background: var(--color-brand-600, #1f6f40); color: #fff; font-family: 'Cairo', 'Noto Sans Arabic', sans-serif; font-weight: 600; font-size: 14px; border: none; border-radius: 8px; min-height: 44px; padding: 12px 16px; cursor: pointer; transition: background 150ms; } .ds-btn-primary:hover { background: var(--color-brand-700, #1d3f28); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-brand-500, #2f8a52); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Paper fill with a leaf-line border; the calm sibling of the primary action.",
+      "html": "<div dir=\"rtl\"><button class=\"ds-btn-secondary\">إلغاء</button></div>",
+      "css": ".ds-btn-secondary { background: var(--color-surface-2, #fff); color: var(--color-brand-700, #1d3f28); font-family: 'Cairo', sans-serif; font-weight: 600; font-size: 14px; border: 1px solid var(--color-line, #d6ecdc); border-radius: 8px; min-height: 44px; padding: 12px 16px; cursor: pointer; transition: background 150ms; } .ds-btn-secondary:hover { background: var(--color-brand-50, #eef7f0); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-brand-500, #2f8a52); outline-offset: 2px; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The page tissue: white on misted green, 12px curve, 1px line border, whisper shadow, 16px padding.",
+      "html": "<div dir=\"rtl\"><div class=\"ds-card\"><h3 class=\"ds-card-title\">قراءة حساس الرطوبة</h3><p class=\"ds-card-body\">آخر قراءة قبل ٣ دقائق — داخل النطاق المسموح</p></div></div>",
+      "css": ".ds-card { background: var(--color-surface-2, #fff); color: var(--color-ink, #0f2417); border: 1px solid var(--color-line, #d6ecdc); border-radius: 12px; box-shadow: 0 1px 2px 0 rgb(15 36 23 / 0.08), 0 1px 3px 0 rgb(15 36 23 / 0.06); padding: 16px; font-family: 'Cairo', sans-serif; display: flex; flex-direction: column; gap: 4px; } .ds-card-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink-2, #3d5a48); } .ds-card-body { margin: 0; font-size: 14px; line-height: 1.5; }"
+    },
+    {
+      "name": "Chamber Status Chip",
+      "kind": "chip",
+      "refersTo": "chip-neutral",
+      "description": "Status = hue-20% tint + 2px dot + Arabic word; color never carries status alone.",
+      "html": "<div dir=\"rtl\"><div class=\"ds-chips\"><span class=\"ds-chip ds-chip-cropping\"><span class=\"ds-dot\"></span>حصاد</span><span class=\"ds-chip ds-chip-success\"><span class=\"ds-dot\"></span>مدفوع</span></div></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; font-family: 'Cairo', sans-serif; } .ds-chip { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; } .ds-chip-cropping { background: rgb(34 197 94 / 0.2); color: var(--color-brand-900, #0f2417); } .ds-chip-success { background: var(--color-success-soft, #dcfce7); color: var(--color-success, #16a34a); } .ds-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--color-chamber-cropping, #22c55e); } .ds-chip-success .ds-dot { background: var(--color-success, #16a34a); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "card",
+      "description": "44px glove-sized field with a semibold label, red required marker, and alert text.",
+      "html": "<div dir=\"rtl\"><div class=\"ds-field\"><label class=\"ds-label\">اسم الصوبة <span class=\"ds-req\">(مطلوب)</span></label><input class=\"ds-input\" value=\"صوبة 1\" /><p class=\"ds-hint\">اسم التحضير كما يظهر على اللافتات</p></div></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; font-family: 'Cairo', sans-serif; } .ds-label { font-size: 14px; font-weight: 600; color: var(--color-ink, #0f2417); } .ds-req { font-size: 12px; font-weight: 400; color: var(--color-danger, #dc2626); } .ds-input { min-height: 44px; padding: 0 12px; border: 1px solid var(--color-line, #d6ecdc); border-radius: 8px; background: #fff; color: var(--color-ink, #0f2417); font-family: inherit; font-size: 16px; } .ds-input:focus-visible { outline: 2px solid var(--color-brand-500, #2f8a52); outline-offset: 2px; } .ds-hint { margin: 0; font-size: 12px; color: var(--color-ink-3, #64748b); }"
+    },
+    {
+      "name": "StatCard",
+      "kind": "custom",
+      "refersTo": "statcard-value",
+      "description": "Label, big tabular value isolated in Bdi, hint caption — the money and numbers voice.",
+      "html": "<div dir=\"rtl\"><div class=\"ds-stat\"><h3 class=\"ds-stat-title\">مبيعات اليوم</h3><p class=\"ds-stat-value\"><bdi>4,820.00 ج.م</bdi></p><p class=\"ds-stat-hint\">٨ فواتير · آخر تحديث قبل دقيقة</p></div></div>",
+      "css": ".ds-stat { background: var(--color-surface-2, #fff); border: 1px solid var(--color-line, #d6ecdc); border-radius: 12px; box-shadow: 0 1px 2px 0 rgb(15 36 23 / 0.08), 0 1px 3px 0 rgb(15 36 23 / 0.06); padding: 16px; display: flex; flex-direction: column; gap: 4px; font-family: 'Cairo', sans-serif; } .ds-stat-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink-2, #3d5a48); } .ds-stat-value { margin: 0; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-ink, #0f2417); } .ds-stat-hint { margin: 0; font-size: 12px; color: var(--color-ink-3, #64748b); }"
+    },
+    {
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "card",
+      "description": "Bottom-bar / sidebar entry: 20px icon + caption label, active in brand voice, permission-gated.",
+      "html": "<div dir=\"rtl\"><nav class=\"ds-nav\"><a class=\"ds-nav-item ds-nav-active\" href=\"/\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg><span>الرئيسية</span></a><a class=\"ds-nav-item\" href=\"/reports\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M3 3v18h18\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/></svg><span>التقارير</span></a></nav></div>",
+      "css": ".ds-nav { display: flex; gap: 4px; background: var(--color-surface-2, #fff); border-top: 1px solid var(--color-line, #d6ecdc); padding: 8px 12px; font-family: 'Cairo', sans-serif; } .ds-nav-item { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; padding: 4px 12px; border-radius: 8px; text-decoration: none; color: var(--color-ink-2, #3d5a48); font-size: 12px; font-weight: 600; transition: background 150ms, color 150ms; } .ds-nav-item:hover { background: var(--color-brand-50, #eef7f0); } .ds-nav-active { color: var(--color-brand-700, #1d3f28); background: var(--color-brand-50, #eef7f0); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Greenhouse Ledger",
+    "overview": "Mushroom System looks like a farm ledger that earns its keep: a working document written inside a real greenhouse. Density is functional, files-between-fingers legible; warmth comes only from the brand greens and the Cairo voice, never from decoration that competes with numbers. Ink is seed-green, not black; paper is near-white with a green mist behind it, so screens read as one continuous crop sheet rather than white pages stapled together. Every visual decision defers to operational truth: money, weights, sensor readings, and status words are the loudest things on any screen. Color carries orientation, and the Arabic word always carries the status — hue is corroborating evidence, never the only carrier.",
+    "keyCharacteristics": [
+      "Green-between-whites: misted surface #f4f9f5 under white cards — never raw gray backgrounds",
+      "Whisper lift: flat cards, 1px borders, faint shadow; motion is CSS-only and brief",
+      "Glove-sized: 44px floor on every interactive element, 56px for key pads and bars",
+      "Status = dot + Arabic word, color alone never used",
+      "One digit voice: Western digits, tabular alignment for money",
+      "RTL-native: logical properties only, physical directions forbidden"
+    ],
+    "rules": [
+      { "name": "The Arabic-Word-Is-the-Status Rule", "body": "A status color is always accompanied by its dot and the Arabic word; hue corroborates, text carries.", "section": "colors" },
+      { "name": "The Gold-Means-Money Rule", "body": "Harvest Gold (#c9a227) appears only on monetary or grade content. No decorative gold anywhere.", "section": "colors" },
+      { "name": "The One-Digit-Voice Rule", "body": "Western digits (0-9) everywhere, always tabular-nums for money; Arabic-Indic digits are forbidden.", "section": "typography" },
+      { "name": "The Cairo-Only Rule", "body": "No second display face exists. Weight, size, and spacing do the differentiating.", "section": "typography" },
+      { "name": "The Resting-Surface Rule", "body": "White cards on Mist Greenhouse with a 1px border are the default height. Shadows deepen only when a layer floats above the page.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use logical utilities only (ps-/pe-/ms-/me-/start/end).",
+      "Do pair every status color with a dot + Arabic word.",
+      "Do render money via formatEgp with Western digits and tabular-nums inside Bdi.",
+      "Do wrap screens in the Card/Chip/Button/Field primitives.",
+      "Do respect prefers-reduced-motion and keep animations CSS-only.",
+      "Do keep interactive elements ≥44px; key actions 56px."
+    ],
+    "donts": [
+      "Don't use physical direction properties (ml/mr/pl/pr/left/right) for layout.",
+      "Don't show status by color alone.",
+      "Don't parseFloat money in components or invent arithmetic in views.",
+      "Don't introduce Arabic-Indic digits or a second typeface.",
+      "Don't use raw grays — neutrality is green-misted.",
+      "Don't let shadows exceed the whisper/modal pair, or animate anything on entry other than sheets, toasts, and their kin."
+    ]
+  }
+}
