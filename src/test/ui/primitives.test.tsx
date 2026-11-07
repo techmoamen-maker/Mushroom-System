@@ -216,6 +216,39 @@ describe('Select', () => {
     await user.click(within(listbox).getByRole('option', { name: 'صنف 3' }))
     expect(onChange).toHaveBeenCalledWith('o3')
   })
+
+  it('drives the listbox from the keyboard and returns focus on Escape', async () => {
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(<Select label="المخازن" value="" options={long} onChange={onChange} placeholder="اختار مخزن" />)
+    const trigger = screen.getByRole('button', { name: 'المخازن' })
+
+    // ArrowDown opens from the trigger; focus sits in the search field.
+    await trigger.focus()
+    await user.keyboard('{ArrowDown}')
+    const input = screen.getByRole('textbox', { name: COPY.common.search })
+    expect(screen.queryByRole('listbox')).not.toBeNull()
+
+    // Arrow keys walk the highlight from the input; Enter picks it.
+    await user.type(input, '{ArrowDown}{ArrowDown}{Enter}')
+    expect(onChange).toHaveBeenCalledWith('o2')
+    expect(screen.queryByRole('listbox')).toBeNull()
+
+    // Reopen with ArrowUp: focus hands to the search field, then arrows walk
+    // the option buttons and Escape returns focus to the trigger.
+    await trigger.focus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.queryByRole('listbox')).not.toBeNull()
+    expect(screen.getByRole('textbox', { name: COPY.common.search })).toHaveFocus()
+    const first = within(screen.getByRole('listbox')).getByRole('option', { name: 'صنف 0' })
+    const second = within(screen.getByRole('listbox')).getByRole('option', { name: 'صنف 1' })
+    await first.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(second).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(trigger).toHaveFocus()
+  })
 })
 
 interface Row {
