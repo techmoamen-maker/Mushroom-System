@@ -197,6 +197,11 @@
 }
 
 @layer base {
+  /* iPhone home-indicator inset for the phone tab bar; 0 elsewhere. */
+  :root {
+    --safe-inset-bottom: env(safe-area-inset-bottom, 0rem);
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
   }
