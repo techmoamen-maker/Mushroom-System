@@ -64,8 +64,13 @@ function canonical(value: unknown): string {
     .join(',')}}`
 }
 
+/**
+ * Key row id derivation, mirroring `convex/lib/idempotency.ts:31`: `sha256(endpoint:userId:key)`.
+ * Every key this file expires belongs to an invoice posted as the owner (user `1`), whose scope
+ * endpoint is `sales:createInvoice` — the only caller `expireKey` needs to find.
+ */
 function keyIdOf(key: string): string {
-  return createHash('sha256').update(key).digest('hex')
+  return createHash('sha256').update(`sales:createInvoice:1:${key}`).digest('hex')
 }
 
 /**

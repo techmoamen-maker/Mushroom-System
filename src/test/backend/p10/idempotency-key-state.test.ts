@@ -21,8 +21,9 @@ import {
  *  - a live key row, same hash, `status: 'pending'` → `CONFLICT_VERSION` with `field: 'Idempotency-Key'`
  *    (`:47`) — the in-flight branch, which is the one the p8 twin was written to cover.
  *
- * The doc id is `sha256(key)` and the collision guard is `sha256(canonical(body))`. Both are re-derived
- * below (`keyIdOf`/`hashOf`) rather than imported from `convex/lib/crypto.ts`, exactly as the p8 file
+ * The doc id is `sha256(endpoint:userId:key)` (`convex/lib/idempotency.ts:31` scopes the key to the
+ * caller and the route, so two users' identical client keys never share a row) and the collision
+ * guard is `sha256(canonical(body))`. Both are re-derived below (`keyIdOf`/`hashOf`) rather than imported
  * does with `api/lib/idempotency.ts`: if the product's canonicalisation or id derivation ever changes,
  * a planted fixture stops matching and these cases fail loudly as `IDEMPOTENCY_MISMATCH` instead of
  * passing by accident.
@@ -60,8 +61,13 @@ function canonical(value: unknown): string {
     .join(',')}}`
 }
 
+/**
+ * Key row id derivation, mirroring `convex/lib/idempotency.ts:31`:
+ * `sha256(endpoint:userId:key)`. This file posts as the owner (user `1`) to `/invoices`, which runs
+ * `sales_ops.createInvoice` with scope endpoint `sales:createInvoice`.
+ */
 function keyIdOf(key: string): string {
-  return createHash('sha256').update(key).digest('hex')
+  return createHash('sha256').update(`sales:createInvoice:1:${key}`).digest('hex')
 }
 
 function hashOf(body: unknown): string {
