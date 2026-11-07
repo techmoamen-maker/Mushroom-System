@@ -65,60 +65,75 @@ const PRIMARY: NavEntry[] = [
   },
 ]
 
-const MORE: NavEntry[] = [
+const MORE_GROUPS: Array<{ label: string; entries: NavEntry[] }> = [
   {
-    to: '/scan',
-    label: COPY.nav.scan,
-    icon: <ScanLine size={18} aria-hidden="true" />,
-    permissions: ['cycles.read'],
+    label: COPY.nav.groupOps,
+    entries: [
+      {
+        to: '/scan',
+        label: COPY.nav.scan,
+        icon: <ScanLine size={18} aria-hidden="true" />,
+        permissions: ['cycles.read'],
+      },
+      {
+        to: '/sales',
+        label: COPY.nav.sales,
+        icon: <ReceiptText size={18} aria-hidden="true" />,
+        permissions: ['sales.read', 'sales.create'],
+      },
+      {
+        to: '/cycles',
+        label: COPY.nav.cycles,
+        icon: <Recycle size={18} aria-hidden="true" />,
+        permissions: ['cycles.read'],
+      },
+      {
+        to: '/inventory',
+        label: COPY.nav.inventory,
+        icon: <Boxes size={18} aria-hidden="true" />,
+        permissions: ['inventory.read'],
+      },
+      {
+        to: '/expenses',
+        label: COPY.nav.expenses,
+        icon: <Wallet size={18} aria-hidden="true" />,
+        permissions: ['expenses.read', 'expenses.create'],
+      },
+    ],
   },
   {
-    to: '/ai/diagnose',
-    label: COPY.nav.ai,
-    icon: <Stethoscope size={18} aria-hidden="true" />,
-    permissions: ['ai.diagnose'],
+    label: COPY.nav.groupAdmin,
+    entries: [
+      {
+        to: '/users',
+        label: COPY.nav.users,
+        icon: <UserRound size={18} aria-hidden="true" />,
+        permissions: ['users.manage'],
+      },
+      {
+        to: '/settings',
+        label: COPY.nav.settings,
+        icon: <Settings size={18} aria-hidden="true" />,
+        permissions: ['users.manage'],
+      },
+      {
+        to: '/outbox-failed',
+        label: COPY.nav.failedWrites,
+        icon: <AlertTriangle size={18} aria-hidden="true" />,
+        permissions: [],
+      },
+    ],
   },
   {
-    to: '/sales',
-    label: COPY.nav.sales,
-    icon: <ReceiptText size={18} aria-hidden="true" />,
-    permissions: ['sales.read', 'sales.create'],
-  },
-  {
-    to: '/cycles',
-    label: COPY.nav.cycles,
-    icon: <Recycle size={18} aria-hidden="true" />,
-    permissions: ['cycles.read'],
-  },
-  {
-    to: '/inventory',
-    label: COPY.nav.inventory,
-    icon: <Boxes size={18} aria-hidden="true" />,
-    permissions: ['inventory.read'],
-  },
-  {
-    to: '/expenses',
-    label: COPY.nav.expenses,
-    icon: <Wallet size={18} aria-hidden="true" />,
-    permissions: ['expenses.read', 'expenses.create'],
-  },
-  {
-    to: '/users',
-    label: COPY.nav.users,
-    icon: <UserRound size={18} aria-hidden="true" />,
-    permissions: ['users.manage'],
-  },
-  {
-    to: '/settings',
-    label: COPY.nav.settings,
-    icon: <Settings size={18} aria-hidden="true" />,
-    permissions: ['users.manage'],
-  },
-  {
-    to: '/outbox-failed',
-    label: COPY.nav.failedWrites,
-    icon: <AlertTriangle size={18} aria-hidden="true" />,
-    permissions: [],
+    label: COPY.nav.groupTools,
+    entries: [
+      {
+        to: '/ai/diagnose',
+        label: COPY.nav.ai,
+        icon: <Stethoscope size={18} aria-hidden="true" />,
+        permissions: ['ai.diagnose'],
+      },
+    ],
   },
 ]
 
@@ -173,7 +188,10 @@ function MoreSheet({ onClose }: { onClose: () => void }): React.JSX.Element {
     }
   }, [onClose])
 
-  const visible = MORE.filter((entry) => isAllowed(entry, session))
+  const visibleGroups = MORE_GROUPS.map((group) => ({
+    label: group.label,
+    entries: group.entries.filter((entry) => isAllowed(entry, session)),
+  })).filter((group) => group.entries.length > 0)
 
   return (
     <div dir="rtl" lang="ar" className="fixed inset-0 z-50 flex items-end bg-ink/40" onClick={onClose}>
@@ -190,20 +208,27 @@ function MoreSheet({ onClose }: { onClose: () => void }): React.JSX.Element {
           <h2 className="text-base font-semibold text-brand-700">{COPY.nav.more}</h2>
           <IconButton label={COPY.common.close} icon={<X size={18} aria-hidden="true" />} onClick={onClose} />
         </div>
-        <ul className="flex flex-col gap-1">
-          {visible.map((entry) => (
-            <li key={entry.to}>
-              <NavLink
-                to={entry.to}
-                onClick={onClose}
-                className={({ isActive }) => `${ROW_BASE} ${isActive ? 'bg-brand-50 text-brand-900' : 'text-ink'}`}
-              >
-                {entry.icon}
-                {entry.label}
-              </NavLink>
-            </li>
+        <div className="flex flex-col gap-2">
+          {visibleGroups.map((group) => (
+            <section key={group.label} className="flex flex-col gap-1">
+              <p className="ps-3 text-xs font-semibold text-ink-3">{group.label}</p>
+              <ul className="flex flex-col gap-1">
+                {group.entries.map((entry) => (
+                  <li key={entry.to}>
+                    <NavLink
+                      to={entry.to}
+                      onClick={onClose}
+                      className={({ isActive }) => `${ROW_BASE} ${isActive ? 'bg-brand-50 text-brand-900' : 'text-ink'}`}
+                    >
+                      {entry.icon}
+                      {entry.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
         <LogoutButton className={`${ROW_BASE} mt-3 text-ink-2 hover:bg-danger-soft`} />
       </div>
     </div>
@@ -259,9 +284,23 @@ export function Shell(): React.JSX.Element {
             <img src="/logo.svg" alt={COPY.app.name} width={32} height={32} className="size-8" />
             <Bdi className="text-sm font-semibold text-brand-700">{COPY.app.name}</Bdi>
           </div>
-          {[...PRIMARY, ...MORE].map((entry) => (
+          {PRIMARY.map((entry) => (
             <NavRow key={entry.to} entry={entry} dot={dotFor(entry)} />
           ))}
+          {MORE_GROUPS.map((group) => {
+            const visibleEntries = group.entries.filter((entry) => isAllowed(entry, session))
+            if (visibleEntries.length === 0) {
+              return null
+            }
+            return (
+              <div key={group.label} className="mt-2 flex flex-col gap-1">
+                <p className="ps-3 text-xs font-semibold text-ink-3">{group.label}</p>
+                {visibleEntries.map((entry) => (
+                  <NavRow key={entry.to} entry={entry} dot={dotFor(entry)} />
+                ))}
+              </div>
+            )
+          })}
           <LogoutButton className={`${ROW_BASE} mt-4 text-ink-2 hover:bg-danger-soft`} />
         </aside>
 

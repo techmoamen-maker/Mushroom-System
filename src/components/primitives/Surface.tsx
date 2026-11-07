@@ -88,7 +88,7 @@ export function Skeleton({ className = '' }: { className?: string }): React.JSX.
 
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }): React.JSX.Element {
   return (
-    <h2 id={id} className="text-lg font-semibold text-brand-700">
+    <h2 id={id} className="text-base font-semibold text-brand-700">
       {children}
     </h2>
   )
@@ -97,7 +97,7 @@ export function SectionTitle({ children, id }: { children: ReactNode; id?: strin
 export function ScreenTitle({ children, subtitle = null }: { children: ReactNode; subtitle?: ReactNode }): React.JSX.Element {
   return (
     <header className="flex flex-col gap-1">
-      <h1 className="text-lg font-semibold text-brand-700">{children}</h1>
+      <h1 className="text-xl font-semibold text-brand-800">{children}</h1>
       {subtitle === null ? null : <p className="text-sm text-ink-2">{subtitle}</p>}
     </header>
   )
