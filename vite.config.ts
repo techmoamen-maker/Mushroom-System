@@ -21,7 +21,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: false,  // sourcemap: false: sourcemaps not shipped to production
     chunkSizeWarningLimit: 2000,
   },
 })
