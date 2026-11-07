@@ -444,6 +444,18 @@ export function InvoiceDetailScreen(): React.JSX.Element {
       <ConfirmDialog
         open={confirmVoid}
         title={COPY.sales.voidInvoice}
+        body={
+          <>
+            {COPY.sales.voidBody} <Bdi>{invoice?.invoice_no ?? COPY.common.notAvailable}</Bdi>
+            {outstanding === null ? null : (
+              <>
+                {' — '}
+                <span className="text-ink-3">{COPY.sales.voidOutstanding}: </span>
+                <Bdi className="tabular-nums">{formatEgp(outstanding)}</Bdi>
+              </>
+            )}
+          </>
+        }
         confirmLabel={COPY.common.confirm}
         destructive
         busy={action.busy}

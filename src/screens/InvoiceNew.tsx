@@ -1,7 +1,8 @@
 import { memo, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { COPY } from '@/src/lib/i18n'
-import { formatEgp } from '@/src/lib/money'
+import { formatEgp, lineValuePiastres } from '@/src/lib/money'
+import { moneyEgp } from '@/src/lib/format'
 import { isoDateToday } from '@/src/lib/format'
 import { GRADES, type Grade } from '@/src/lib/data/schema/conventions'
 import type { ChamberRow, CycleRow } from '@/src/lib/chambers'
@@ -175,6 +176,22 @@ export function InvoiceNewScreen(): React.JSX.Element {
 
   const activeCustomers = useMemo(() => customers.rows.filter((customer) => customer.is_active), [customers.rows])
   const pickedCustomer = activeCustomers.find((customer) => customer.id === customerId) ?? null
+
+  const draftTotalPiastres = useMemo(() => {
+    let total = 0
+    let hasAny = false
+    for (const entry of rows) {
+      const qty = parseNumberField('weight', entry.draft.qty)
+      const typed = parseNumberField('money', entry.draft.price)
+      const price = typed ?? priceFor(prices.rows, customerId, entry.draft.grade, issuedDate)
+      if (qty === null || price === null || qty <= 0 || price < 0) {
+        continue
+      }
+      total += lineValuePiastres(qty, price)
+      hasAny = true
+    }
+    return hasAny ? total : null
+  }, [rows, prices.rows, customerId, issuedDate])
 
   const customerOptions: Option[] = activeCustomers.map((customer) => {
     const balance = customerBalance(customer)
@@ -429,15 +446,32 @@ export function InvoiceNewScreen(): React.JSX.Element {
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" block loading={writes.busy || action.busy} onClick={() => void submit()}>
-          {COPY.sales.submit}
-        </Button>
-        <Link to="/sales">
-          <Button variant="secondary" disabled={writes.busy || action.busy}>
-            {COPY.common.cancel}
+      <div className="sticky bottom-0 -mx-4 border-t border-line bg-surface-2 px-4 pb-[var(--size-bar)] pt-3 md:pb-4">
+        <div className="mx-auto flex w-full max-w-[var(--size-content)] flex-wrap items-center justify-between gap-2">
+          {pickedCustomer?.name === undefined ? null : (
+            <span className="text-sm font-semibold text-ink">{pickedCustomer?.name}</span>
+          )}
+          <span className="text-sm text-ink-2">
+            <Bdi className="tabular-nums">{rows.length}</Bdi>
+            {` — ${COPY.sales.lines}`}
+          </span>
+          {rows.length === 0 || draftTotalPiastres === null ? null : (
+            <span className="flex items-center gap-2 text-sm text-ink-2">
+              <span>{COPY.sales.draftTotal}</span>
+              <Bdi className="font-semibold tabular-nums">{moneyEgp(draftTotalPiastres)}</Bdi>
+            </span>
+          )}
+        </div>
+        <div className="mx-auto mt-2 flex w-full max-w-[var(--size-content)] flex-wrap gap-2">
+          <Button variant="primary" block loading={writes.busy || action.busy} onClick={() => void submit()}>
+            {COPY.sales.submit}
           </Button>
-        </Link>
+          <Link to="/sales">
+            <Button variant="secondary" disabled={writes.busy || action.busy}>
+              {COPY.common.cancel}
+            </Button>
+          </Link>
+        </div>
       </div>
     </div>
   )
