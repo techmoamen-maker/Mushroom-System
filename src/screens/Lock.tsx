@@ -111,7 +111,7 @@ export function LockScreen(): React.JSX.Element {
     >
       <div className="flex flex-col items-center gap-2">
         {/* F0 asset: the mark is fixed artwork, never mirrored (PLAN §2.4). */}
-        <img src="/logo.svg" alt={COPY.app.name} width={64} height={64} className="size-16" />
+        <img src="/mushroom-badge-192.png" alt={COPY.app.name} width={64} height={64} className="size-16" />
         <p className="text-sm font-semibold text-brand-700">{COPY.app.brandLine}</p>
       </div>
 

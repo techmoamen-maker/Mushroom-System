@@ -281,7 +281,7 @@ export function Shell(): React.JSX.Element {
           className="hidden w-72 shrink-0 flex-col gap-1 border-e border-line bg-surface-2 p-4 md:flex"
         >
           <div className="mb-4 flex items-center gap-2">
-            <img src="/logo.svg" alt={COPY.app.name} width={32} height={32} className="size-8" />
+            <img src="/mushroom-badge-64.png" alt={COPY.app.name} width={32} height={32} className="size-8" />
             <Bdi className="text-sm font-semibold text-brand-700">{COPY.app.name}</Bdi>
           </div>
           {PRIMARY.map((entry) => (

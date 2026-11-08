@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Mushroom System">
-  <!-- Placeholder brand mark: gold cap + green leaves, matching public/logo.png.
-       Replace with the final vector logo when it exists. -->
-  <path d="M32 6a22 22 0 0 1 22 22c0 2.2-1.8 4-4 4H14c-2.2 0-4-1.8-4-4A22 22 0 0 1 32 6Z" fill="#c9a227"/>
-  <path d="M14 34h36c0 1-1.6 1.8-3.6 2.4-3.4 5-8.6 8.6-14.4 8.6s-11-3.6-14.4-8.6C15.6 35.8 14 35 14 34Z" fill="#e6c65a"/>
-  <path d="M27 47h10v8a5 5 0 0 1-10 0v-8Z" fill="#f2e2a8"/>
-  <path d="M12 56c4-1 7-3 8-6-3 0-7 2-8 6Z" fill="#2f7d4f"/>
-  <path d="M52 56c-4-1-7-3-8-6 3 0 7 2 8 6Z" fill="#2f7d4f"/>
-</svg>
