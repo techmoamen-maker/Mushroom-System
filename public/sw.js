@@ -7,10 +7,10 @@
  * `/api` response would let a stale balance render as fact.
  */
 
-const CACHE = 'mushroom-shell-v2'
+const CACHE = 'mushroom-shell-v3'
 
 /** Same-origin, unhashed files the shell cannot draw without. */
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.svg', '/logo.png']
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/mushroom-badge-192.png', '/fonts/Cairo-Variable.ttf']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

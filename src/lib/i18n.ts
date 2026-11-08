@@ -11,6 +11,8 @@ export const COPY = {
     name: 'نظام المشروم',
     tagline: 'مزرعة المشروم — نظام سحابي',
     brandLine: 'مزرعة المشروم — نظام سحابي',
+    updateAvailable: 'توجد نسخة جديدة من التطبيق',
+    reloadNow: 'تحديث',
   },
   nav: {
     home: 'الرئيسية',

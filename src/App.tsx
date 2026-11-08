@@ -4,6 +4,7 @@ import { COPY } from '@/src/lib/i18n'
 import { getRuntime } from '@/src/hooks/runtime'
 import { SessionProvider, useSession } from '@/src/hooks/useSession'
 import { Shell } from '@/src/components/Shell'
+import { AppUpdatePrompt } from '@/src/components/AppUpdatePrompt'
 import { RequirePermission } from '@/src/components/primitives/RoleGate'
 import { Skeleton } from '@/src/components/primitives/Surface'
 
@@ -115,6 +116,7 @@ export function App(): React.JSX.Element {
     <SessionProvider>
       <BrowserRouter>
         <RuntimeLifecycle />
+        <AppUpdatePrompt />
         <Routes>
           <Route
             path="/lock"

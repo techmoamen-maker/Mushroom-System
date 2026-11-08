@@ -20,8 +20,29 @@ createRoot(container).render(
  */
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
-      console.warn('service worker registration failed', error)
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((registration) => {
+        // Re-check for a newly deployed build whenever the tab becomes visible
+        // again: an app-switched tablet should pick up the update on its own.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') void registration.update()
+        })
+      })
+      .catch((error: unknown) => {
+        console.warn('service worker registration failed', error)
+      })
+
+    // A fresh worker installs with skipWaiting, so it claims the tab mid-session.
+    // The first claim is this page's own load; any later claim means a new build
+    // is live and the UI should offer the update (AppUpdatePrompt listens).
+    let firstClaim = true
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (firstClaim) {
+        firstClaim = false
+        return
+      }
+      window.dispatchEvent(new CustomEvent('mushroom:app-update'))
     })
   })
 }
