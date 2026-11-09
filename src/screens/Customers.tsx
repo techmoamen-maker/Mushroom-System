@@ -10,6 +10,7 @@ import {
   customerBody,
   dedupeCustomers,
   duplicateName,
+  isLocalId,
   type CustomerFieldError,
   type CustomerRow,
 } from '@/src/lib/salesModel'
@@ -106,7 +107,14 @@ export function CustomersScreen(): React.JSX.Element {
       key: 'actions',
       header: COPY.sales.editCustomer,
       cell: (row) =>
-        canWrite ? (
+        !canWrite ? (
+          <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
+        ) : isLocalId(row.id) ? (
+          // A row this device minted and the server has never seen carries no
+          // `rev`, so a PATCH could never carry `If-Match` — no server action
+          // applies until the create lands and this becomes the server row.
+          <span className="text-xs text-ink-3">{COPY.sync.pendingCount}</span>
+        ) : (
           <span className="flex flex-wrap gap-2">
             <Button variant="ghost" onClick={() => startEdit(row)}>
               {COPY.sales.editCustomer}
@@ -115,8 +123,6 @@ export function CustomersScreen(): React.JSX.Element {
               {COPY.common.delete}
             </Button>
           </span>
-        ) : (
-          <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
         ),
     },
   ]

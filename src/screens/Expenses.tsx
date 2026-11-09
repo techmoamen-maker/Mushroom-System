@@ -5,6 +5,7 @@ import { formatEgp } from '@/src/lib/money'
 import { formatDate, isoDateToday, moneyEgp } from '@/src/lib/format'
 import type { ChamberRow, CycleRow } from '@/src/lib/chambers'
 import { dedupeCycles, localRecordId } from '@/src/lib/cycleRules'
+import { isLocalId } from '@/src/lib/salesModel'
 import {
   EXPENSE_ALLOCATION_CHOICES,
   EXPENSE_ALLOCATION_LABELS,
@@ -270,7 +271,11 @@ export function ExpensesScreen(): React.JSX.Element {
       key: 'actions',
       header: COPY.expense.editEntry,
       cell: (row) =>
-        canCreate ? (
+        !canCreate ? (
+          <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
+        ) : isLocalId(row.id) ? (
+          <span className="text-xs text-ink-3">{COPY.sync.pendingCount}</span>
+        ) : (
           <span className="flex flex-wrap gap-2">
             <Button variant="ghost" onClick={() => startEdit(row)}>
               {COPY.expense.editEntry}
@@ -279,8 +284,6 @@ export function ExpensesScreen(): React.JSX.Element {
               {COPY.common.delete}
             </Button>
           </span>
-        ) : (
-          <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
         ),
     },
   ]

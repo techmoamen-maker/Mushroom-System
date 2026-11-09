@@ -149,7 +149,7 @@ export function ItemProfileScreen(): React.JSX.Element {
         </Card>
       )}
 
-      {item !== null && session.canAny(['masterdata.write']) ? <ItemEditCard item={item} /> : null}
+      {item !== null && item.rev !== null && session.canAny(['masterdata.write']) ? <ItemEditCard item={item} /> : null}
 
       <DataTable
         caption={COPY.inventory.movements}
