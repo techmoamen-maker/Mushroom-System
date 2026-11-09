@@ -1,7 +1,7 @@
 {
   "owner": {
     "customerCreated": 201,
-    "qaCycleReused": "7",
+    "qaCycleCreated": 201,
     "expenseCreated": 201,
     "itemCreatedViaApi": 201,
     "customerEdited": true,
@@ -13,8 +13,8 @@
   "supervisor": {
     "expenseSeedStatus": 201,
     "customerEditButtons": 0,
-    "expenseEditButtons": 3,
-    "expenseDeleteButtons": 3,
+    "expenseEditButtons": 2,
+    "expenseDeleteButtons": 2,
     "expenseEdited": true,
     "expenseDeleted": true,
     "qaExpensesCleaned": true,

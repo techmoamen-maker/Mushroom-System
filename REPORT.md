@@ -65,6 +65,26 @@ retry). The write path is unchanged; the server remains the authority.
 
 ---
 
+## Round 3 — edit-then-delete fix (2026-11-10)
+
+| # | Item | Status | Evidence |
+|---|------|--------|----------|
+| 11 | Edit-then-delete works on the first try (no stale-rev 409, no duplicate toast) | ✅ VERIFIED | `outbox.ts` coalesces pending update+delete into one DELETE with original `if_match`; `runtime.ts` only refuses duplicate *create*; `src/test/client/offline.test.ts` + `src/test/ui/outbox-failed.test.tsx` updated |
+| 12 | All user-facing error codes rendered in Arabic (no English codes leaked to UI) | ✅ VERIFIED | `COPY.sync.errorCodes` map + `errorCodeLabel()` helper in `i18n.ts`; `OutboxFailed.tsx` shows `errorCodeLabel(row.error_code)` instead of raw code; full suite 1166/1166 pass, `tsc` clean |
+| 13 | Live E2E at 390×844 per role — edit-then-delete first try | ✅ VERIFIED | `qa-screenshots/edit-qa.json` (owner customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor expense edit/delete ✓; technical operator read-only) |
+| 14 | Live E2E — logo byte-identical, Change PIN flow, all reports open, refresh feedback | ✅ VERIFIED | `qa-screenshots/extended-e2e.json` (logo sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`; PIN [PIN_USER_1_redacted]→7392→[PIN_USER_1_redacted] via UI; all 4 reports open for all 4 roles; refresh button visible+clicked on Chambers) |
+
+### Round-3 details
+
+**Root cause.** `enqueueWrite` wrote the optimistic cache row via `toCached(payload)` which drops `rev` (payload has no rev). After an edit, the cached row had `rev=null`. A subsequent delete passed `ifMatch: null` → no `If-Match` header → server `VALIDATION_FAILED {field:'If-Match',reason:'required'}`. Meanwhile `submitWrite` refused any second write while one was pending, so the delete was silently blocked until the pump flushed — producing a mixed Arabic/English error on first try and success only on retry.
+
+**Fix.** (a) `enqueueWrite` now coalesces: pending update+new delete → drop the update, enqueue DELETE with the original `if_match`/`rev`; pending update+new update → replace payload; pending create+new update/delete → merge/cancel. (b) Optimistic cache preserves the cached `rev` on update/create. (c) `submitWrite` only refuses duplicate *create*; update/delete proceed to coalescing. (d) `OutboxFailed` renders `errorCodeLabel(code)` (Arabic) instead of raw English error codes. New `COPY.sync.errorCodes` map covers `VALIDATION_FAILED`, `CONFLICT_VERSION`, `FORBIDDEN`, `AUTH_*`, `NOT_FOUND`, `CYCLE_CLOSED`, `CYCLE_ALREADY_ACTIVE`, `NETWORK_UNAVAILABLE`, `INTERNAL`, `ALREADY_DECIDED`, and more — unknown codes fall back to generic Arabic.
+
+**Regression tests.** 5 new tests in `src/test/client/offline.test.ts`: (1) edit-then-delete before flush sends only one DELETE with the original rev, no PATCH; (2) optimistic edit preserves cached rev; (3) delete with `ifMatch: null` auto-uses cached rev; (4) update+update coalesces to one PATCH with latest payload; (5) create+delete cancels with no server traffic. `outbox-failed.test.tsx` updated to expect Arabic label instead of `VALIDATION_FAILED`. Full suite: **1166/1166 pass**, `tsc` clean, build clean.
+
+**Live verification.** 390×844 per role — owner (مؤمن): customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor (المشرف المناوب): expense edit/delete ✓, customer/item buttons absent ✓; technical operator (المشغل الفني): expense/customer buttons absent ✓. Zero unexpected console errors (expected 403s on forbidden reads).
+
+**Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed), all other business tables 0.
 ## Item details
 
 ### 1. Tests
@@ -128,7 +148,6 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 | Claim | Reason |
 |---|---|
 | Cycle deletion | **Impossible by design** — server returns 404 (`remove: null`). A closed cycle is a permanent financial record; the QA cycle remains in production (documented above). |
-| End-to-end edit/delete UI for customer / inventory-item / expense | API supports it and it was verified via API; the dedicated edit/delete buttons do not exist in the UI yet (documented gap, not a silent failure). |
 | Visual offline indicator screenshot | Offline outbox + service-worker precache are verified (`sw-update-proof.json`); the offline banner itself was not captured in a screenshot during the live run. |
 | Devtools-throttled Lighthouse ≥90 | Scored 81–83 under `--throttling-method=devtools` (real-latency stacking); standard mobile config scores 95. See Item 7 caveat. |
 

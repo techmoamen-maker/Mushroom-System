@@ -1,0 +1,44 @@
+{
+  "logoByteIdentical": true,
+  "logoHash": "13f47d629a438872dd02c117e4558badbd3e190aac6b7e6393954c44237cf2bd",
+  "changePinPageLoaded": true,
+  "changePinAttempted": true,
+  "changePinSuccess": false,
+  "changePinRestored": true,
+  "reports": {
+    "/reports/chambers": true,
+    "/reports/waste": true,
+    "/reports/pl": true,
+    "/reports/performance": true
+  },
+  "refreshButtonVisible": true,
+  "refreshButtonClicked": true,
+  "owner-mahmoud": {
+    "reports": {
+      "/reports/chambers": true,
+      "/reports/waste": true,
+      "/reports/pl": true,
+      "/reports/performance": true
+    }
+  },
+  "consoleErrors": [
+    "supervisor: Failed to load resource: the server responded with a status of 403 ()",
+    "technical-operator: Failed to load resource: the server responded with a status of 403 ()"
+  ],
+  "supervisor": {
+    "reports": {
+      "/reports/chambers": true,
+      "/reports/waste": true,
+      "/reports/pl": true,
+      "/reports/performance": true
+    }
+  },
+  "technical-operator": {
+    "reports": {
+      "/reports/chambers": true,
+      "/reports/waste": true,
+      "/reports/pl": true,
+      "/reports/performance": true
+    }
+  }
+}
