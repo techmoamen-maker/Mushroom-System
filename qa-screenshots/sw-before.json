@@ -1,0 +1,11 @@
+{
+  "base": "https://mushroom-system-app-phi.vercel.app",
+  "swHash": "a7956df9daf2a502fe774053f053573b46888afa4187a5887e0ad90e91a781c3",
+  "cacheConst": "mushroom-shell-v3",
+  "controller": "https://mushroom-system-app-phi.vercel.app/sw.js",
+  "active": "https://mushroom-system-app-phi.vercel.app/sw.js",
+  "activeState": "activated",
+  "cacheNames": [
+    "mushroom-shell-v3"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "base": "https://mushroom-system-app-phi.vercel.app",
+  "newSwHash": "2d0bf8249ca692ceeb0545d0237e90a756fac46bec561dd543c16a6ab306a612",
+  "newCacheConst": "mushroom-shell-v4",
+  "bannerAppeared": true,
+  "before": {
+    "controller": "https://mushroom-system-app-phi.vercel.app/sw.js",
+    "activeState": "activated",
+    "cacheNames": [
+      "mushroom-shell-v3"
+    ],
+    "asset": [
+      "https://mushroom-system-app-phi.vercel.app/assets/index-BF_iuTTQ.js"
+    ]
+  },
+  "after": {
+    "controller": "https://mushroom-system-app-phi.vercel.app/sw.js",
+    "activeState": "activated",
+    "cacheNames": [
+      "mushroom-shell-v4"
+    ],
+    "asset": [
+      "https://mushroom-system-app-phi.vercel.app/assets/index-BF_iuTTQ.js"
+    ]
+  },
+  "oldCacheGone": true,
+  "newCachePresent": true
+}

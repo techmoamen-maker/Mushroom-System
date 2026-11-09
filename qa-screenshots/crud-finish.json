@@ -1,0 +1,265 @@
+{
+  "prior": {
+    "created": {
+      "greenhouse": "4",
+      "customer": "1",
+      "employee": "2",
+      "inventoryItem": "2",
+      "cycle": "6",
+      "expense": "48c03ff3-87c0-4236-a0b2-424b42608ad3",
+      "invoice": "1"
+    },
+    "results": [
+      {
+        "entity": "auth",
+        "step": "owner login + server role",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "greenhouse",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "greenhouse",
+        "step": "update",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "greenhouse",
+        "step": "delete",
+        "status": 204,
+        "ok": true
+      },
+      {
+        "entity": "customer",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "customer",
+        "step": "update",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "customer",
+        "step": "delete",
+        "status": 204,
+        "ok": true
+      },
+      {
+        "entity": "employee",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "employee",
+        "step": "update",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "employee",
+        "step": "delete",
+        "status": 204,
+        "ok": true
+      },
+      {
+        "entity": "inventory-item",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "inventory-item",
+        "step": "update",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "inventory",
+        "step": "receive",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "cycle",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "cycle",
+        "step": "phase->casing",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "cycle",
+        "step": "phase->pinning",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "cycle",
+        "step": "phase->harvesting",
+        "status": 200,
+        "ok": true
+      },
+      {
+        "entity": "production",
+        "step": "bulk create harvest",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "expense",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "expense",
+        "step": "approve",
+        "status": 400,
+        "ok": false,
+        "detail": "{\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"البيانات المدخلة غير صحيحة\",\"retryable\":false,\"correlation_id\":\"60a75019-b2ed-45ef-9912-8553a9173e66\"}}"
+      },
+      {
+        "entity": "inventory",
+        "step": "issue",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "cycle",
+        "step": "close",
+        "status": 409,
+        "ok": false,
+        "detail": "{\"error\":{\"code\":\"CYCLE_HAS_DRAFT_DOCS\",\"message\":\"في فواتير أو مصاريف مسودة لازم تتقفل الأول\",\"retryable\":false,\"correlation_id\":\"2e257878-9bd3-457d-ae34-8ed70368fdc2\",\"details\":{\"reason\":\"expenses\"}}}"
+      },
+      {
+        "entity": "cycle",
+        "step": "amend after close",
+        "status": 400,
+        "ok": false,
+        "detail": "{\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"البيانات المدخلة غير صحيحة\",\"retryable\":false,\"correlation_id\":\"ba8a0b8f-2d62-48b3-8aee-3b0e06e330bf\"}}"
+      },
+      {
+        "entity": "invoice",
+        "step": "create",
+        "status": 201,
+        "ok": true
+      },
+      {
+        "entity": "invoice",
+        "step": "update",
+        "status": 400,
+        "ok": false,
+        "detail": "{\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"البيانات المدخلة غير صحيحة\",\"retryable\":false,\"correlation_id\":\"d3780ad1-9560-4eb3-81f8-ef60783dc401\",\"details\":{\"reason\":\"only drafts are editable\"}}}"
+      },
+      {
+        "entity": "invoice",
+        "step": "delete",
+        "status": 409,
+        "ok": false,
+        "detail": "{\"error\":{\"code\":\"CONFLICT_VERSION\",\"message\":\"البيانات اتعدلت على جهاز تاني\",\"retryable\":false,\"correlation_id\":\"e0736042-6f5f-4c74-b3af-b1c35050d59c\",\"details\":{\"expected\":1,\"provided\":2}}}"
+      },
+      {
+        "entity": "customer",
+        "step": "cleanup invoice customer",
+        "status": 204,
+        "ok": true
+      },
+      {
+        "entity": "cycle",
+        "step": "delete (by design impossible)",
+        "status": 404,
+        "ok": true
+      },
+      {
+        "entity": "inventory-item",
+        "step": "delete (cleanup)",
+        "status": 204,
+        "ok": true
+      }
+    ],
+    "failures": 5
+  },
+  "results": [
+    {
+      "entity": "expense",
+      "step": "approve",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "cycle",
+      "step": "close blocked by open invoice",
+      "status": 200,
+      "ok": false,
+      "detail": "{\"data\":{\"active_flush\":1,\"amended_after_close\":false,\"batch_id\":\"QA01-B2026-01\",\"casing_qty_g\":null,\"close_note\":\"QA close attempt\",\"closed_at\":\"2026-11-09T11:25:21.411Z\",\"closed_by\":\"1\",\"compost_dry_weight_g\":null,\"compost_qty_g\":100000,\"compost_supplier_id\":null,\"compost_type\":null,\"created_at\":\"2026-11-09T11:24:56.656Z\",\"created_by\":\"1\",\"current_phase\":\"closed\",\"cycle_number\":\"QA-CRUD-01\",\"del"
+    },
+    {
+      "entity": "invoice",
+      "step": "delete issued -> void",
+      "status": 204,
+      "ok": true
+    },
+    {
+      "entity": "invoice",
+      "step": "void status confirmed",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "cycle",
+      "step": "close",
+      "status": 409,
+      "ok": false,
+      "detail": "{\"error\":{\"code\":\"CYCLE_ALREADY_CLOSED\",\"message\":\"الدورة مقفولة بالفعل\",\"retryable\":false,\"correlation_id\":\"4e8ca0e0-5fff-4152-8b6a-8f6728acb54a\"}}"
+    },
+    {
+      "entity": "cycle",
+      "step": "amend after close",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "cycle",
+      "step": "amended flag true",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "reports",
+      "step": "/reports/chambers",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "reports",
+      "step": "/reports/waste",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "reports",
+      "step": "/cycles/6/report/pl",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "entity": "reports",
+      "step": "/cycles/6/report/performance",
+      "status": 200,
+      "ok": true
+    }
+  ]
+}
