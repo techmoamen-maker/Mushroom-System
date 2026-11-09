@@ -3,7 +3,7 @@
 **Date:** 2026-11-09
 **Production URL:** https://mushroom-system-app-phi.vercel.app/
 **Backend:** Convex production `dynamic-rabbit-776` (`https://dynamic-rabbit-776.convex.cloud` / site `…convex.site`)
-**Branch:** `main` — HEAD `d4fb2b3` (pushed to origin)
+**Branch:** `main` — HEAD `e628eea` (pushed to origin)
 
 Every claim below is marked **VERIFIED** (with a reproducible evidence file) or **NOT VERIFIED** (with the reason). Evidence lives in `qa-screenshots/` (JSON logs + PNG screenshots) and `scripts/live-*.mjs` (the probes that produced them).
 
@@ -13,7 +13,7 @@ Every claim below is marked **VERIFIED** (with a reproducible evidence file) or 
 
 | # | Item | Status | Evidence |
 |---|------|--------|----------|
-| 1 | 10 failing tests fixed at source; full suite 100%; tsc + build clean | ✅ VERIFIED | `npm run test -- --run`: **123 files / 1162 tests passed**; `npx tsc --noEmit` clean; `npm run build` succeeds (re-run 2026-11-09 after every perf change) |
+| 1 | 10 failing tests fixed at source; full suite 100%; tsc + build clean | ✅ VERIFIED | `npm run test -- --run`: **123 files / 1166 tests passed** (1162 original + 4 new regression); `npx tsc --noEmit` clean; `npm run build` succeeds |
 | 2 | Auth returns server-derived role; Lock screen fields | ✅ VERIFIED | Live login responses include `role` (`owner`, `harvesting_lead`) taken from session; `publicUser()` returns `{id,name,role,permissions,pin_changed}` — `api/routes/auth.ts`, `convex/http.ts` |
 | 3 | Atomic commits, merged to main, tree clean | ✅ VERIFIED | `git log --oneline` shows Phase 2–3 merge `477ec68` + small atomic fix commits (`d204c4d`, `52aa87d`, `d02fcc2`, `7202bc8`, `fb04132`, `d4fb2b3`); `git status` clean at the end |
 | 4 | Deployed to Vercel prod + Convex prod | ✅ VERIFIED | Vercel canonical URL serves HEAD with security headers (`Strict-Transport-Security`, CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`); Convex prod `dynamic-rabbit-776` serves `/api/*` |
