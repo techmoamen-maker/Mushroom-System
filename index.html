@@ -7,16 +7,15 @@
     
     <!-- Brand favicons: generated from the untouched badge photo by scripts/build-brand-assets.sh. -->
     <link rel="icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/mushroom-badge-192.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/mushroom-badge-48.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
     <meta name="theme-color" content="#081b10" />
 
-    <!-- Cairo is the primary face on every screen; warm the font cache during
-         HTML parse so swap never flashes a fallback. Fonts fetch CORS-mode even
-         same-origin, so crossorigin is required for the preload to match. -->
-    <link rel="preload" href="/fonts/Cairo-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Cairo (WOFF2 subset, font-display: swap) loads via theme.css after
+         first paint; no preload — a 117KB font racing the JS bundle only
+         delays the LCP commit on slow connections. -->
     
     <!-- Open Graph Meta Tags. The live production alias is assigned by Vercel;
          the project-name domain mushroom-system-app.vercel.app is taken by an
