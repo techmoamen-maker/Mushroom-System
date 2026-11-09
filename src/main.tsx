@@ -34,12 +34,13 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       })
 
     // A fresh worker installs with skipWaiting, so it claims the tab mid-session.
-    // The first claim is this page's own load; any later claim means a new build
-    // is live and the UI should offer the update (AppUpdatePrompt listens).
-    let firstClaim = true
+    // A page that loaded without a controller is seeing its own first install;
+    // ignore that one claim. A page that loaded under an older worker must treat
+    // any claim as a new build and offer the update (AppUpdatePrompt listens).
+    let ownInstallPending = navigator.serviceWorker.controller === null
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (firstClaim) {
-        firstClaim = false
+      if (ownInstallPending) {
+        ownInstallPending = false
         return
       }
       window.dispatchEvent(new CustomEvent('mushroom:app-update'))

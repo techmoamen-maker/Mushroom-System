@@ -7,7 +7,9 @@
  * `/api` response would let a stale balance render as fact.
  */
 
-const CACHE = 'mushroom-shell-v3'
+// Bump on every shell release: activate() deletes every cache whose name differs,
+// so an old worker cannot keep serving a previous build's shell.
+const CACHE = 'mushroom-shell-v4'
 
 /** Same-origin, unhashed files the shell cannot draw without. */
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/mushroom-badge-192.png', '/fonts/Cairo-Variable.ttf']
