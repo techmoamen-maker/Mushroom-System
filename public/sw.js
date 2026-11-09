@@ -9,10 +9,10 @@
 
 // Bump on every shell release: activate() deletes every cache whose name differs,
 // so an old worker cannot keep serving a previous build's shell.
-const CACHE = 'mushroom-shell-v4'
+const CACHE = 'mushroom-shell-v5'
 
 /** Same-origin, unhashed files the shell cannot draw without. */
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/mushroom-badge-192.png', '/fonts/Cairo-Variable.ttf']
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/mushroom-badge-64.png', '/fonts/Cairo-Variable.woff2']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
