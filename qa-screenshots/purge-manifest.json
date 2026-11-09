@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-09T15:00Z",
+  "decision": "Owner approved removal of the closed QA test cycle from production.",
+  "pre_export": "backups/prod-2026-11-09_14-58-30-653.zip",
+  "post_export": "backups/prod-2026-11-09_15-00-43-013.zip",
+  "qa_cycle_evidence": {
+    "id": "6",
+    "convex_id": "js7ey4hsg5wbbvg8c6r41hmk358hxx7b",
+    "created_at": "2026-11-09T11:24:56.656Z",
+    "closed_at": "2026-11-09T11:25:21.411Z",
+    "span_seconds": 25,
+    "created_by": "1 (owner QA session)",
+    "greenhouse_id": "3 = 'صوبة اختبار QA' (QA-named, soft-deleted)",
+    "expense_note": "QA approve",
+    "real_cycle_contrast": "id 4, created 2026-07-18 by 'seed', greenhouse 'صوبة 1', closed 2026-11-07"
+  },
+  "purge_result": {
+    "chamber_phase_history": 5,
+    "cycles": 1,
+    "expenses": 1,
+    "inventory_movements": 2,
+    "invoices": 1,
+    "production": 1,
+    "transactions": 1
+  },
+  "method": "One-off guarded Convex mutation (convex/adminQaCleanup.ts), deployed to prod, executed via /api/mutation, then file deleted and deployment redeployed without it. Mutation re-verified QA criteria server-side and refuses otherwise. UI rule 'closed cycles cannot be deleted' unchanged (server remove: null still returns 404 for normal users).",
+  "post_live_counts": {
+    "users": 4,
+    "greenhouses": 1,
+    "cycles": 1,
+    "production": 0,
+    "expenses": 0,
+    "invoices": 0,
+    "transactions": 0,
+    "inventory_movements": 0,
+    "employees": 0,
+    "customers": 0,
+    "inventory_items": 0
+  },
+  "kept_deliberately": [
+    "audit_log (123->124): rows carry no entity linkage (entity/entity_id null), so QA rows are indistinguishable from real audit history; deleting would destroy real audit. By the owner's criterion (linked only to the test cycle) these stay.",
+    "Soft-deleted QA users/greenhouses/employees/customers/inventory-items: remain in raw export with deleted_at set, invisible to the live API (designed soft-delete path)."
+  ]
+}

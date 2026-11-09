@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { COPY } from '@/src/lib/i18n'
+import { formatEgp } from '@/src/lib/money'
 import { moneyEgp } from '@/src/lib/format'
 import {
   CUSTOMER_TYPES,
@@ -20,6 +21,7 @@ import { useWrite } from '@/src/hooks/useWrites'
 import { getRuntime } from '@/src/hooks/runtime'
 import { Bdi } from '@/src/components/Bdi'
 import { Button } from '@/src/components/primitives/Button'
+import { ConfirmDialog } from '@/src/components/primitives/ConfirmDialog'
 import { DataTable, type Column } from '@/src/components/primitives/DataTable'
 import { EmptyState } from '@/src/components/primitives/EmptyState'
 import { NumberField } from '@/src/components/primitives/NumberField'
@@ -53,10 +55,12 @@ export function CustomersScreen(): React.JSX.Element {
   const [termsDays, setTermsDays] = useState(EMPTY_DRAFT.termsDays)
   const [errors, setErrors] = useState<Partial<Record<CustomerFieldError, string>>>({})
   const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<CustomerRow | null>(null)
+  const [deleting, setDeleting] = useState<CustomerRow | null>(null)
 
   const rows = dedupeCustomers(customers.rows)
   const canWrite = session.canAny(['masterdata.write'])
-  const warned = showForm && duplicateName(customers.rows, name)
+  const warned = showForm && duplicateName(customers.rows, name, editing?.id ?? null)
 
   const columns: Column<CustomerRow>[] = [
     {
@@ -98,27 +102,87 @@ export function CustomersScreen(): React.JSX.Element {
       align: 'end',
       cell: (row) => <Bdi className="tabular-nums">{moneyEgp(row.credit_limit_piastres)}</Bdi>,
     },
+    {
+      key: 'actions',
+      header: COPY.sales.editCustomer,
+      cell: (row) =>
+        canWrite ? (
+          <span className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => startEdit(row)}>
+              {COPY.sales.editCustomer}
+            </Button>
+            <Button variant="secondary" onClick={() => setDeleting(row)}>
+              {COPY.common.delete}
+            </Button>
+          </span>
+        ) : (
+          <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
+        ),
+    },
   ]
 
-  const submit = async (): Promise<void> => {
-    const built = customerBody({ name, phone, type, creditLimitEgp, termsDays })
-    setErrors(built.errors)
-    const body = built.body
-    if (body === null) {
-      return
-    }
-    const queued = await writes.write(
-      { collection: 'customers', op: 'create', docId: localRecordId(), payload: body },
-      { success: snapshot.reachable && navigator.onLine ? COPY.sales.customerSaved : COPY.sales.customerQueued },
-    )
-    if (!queued) {
-      return
-    }
+  function startEdit(row: CustomerRow): void {
+    setEditing(row)
+    setName(row.name)
+    setPhone(row.phone ?? '')
+    setType(row.type)
+    setCreditLimitEgp(formatEgp(row.credit_limit_piastres))
+    setTermsDays(String(row.payment_terms_days))
+    setErrors({})
+    setShowForm(true)
+  }
+
+  function resetForm(): void {
     setName(EMPTY_DRAFT.name)
     setPhone(EMPTY_DRAFT.phone)
     setType(EMPTY_DRAFT.type)
     setCreditLimitEgp(EMPTY_DRAFT.creditLimitEgp)
     setTermsDays(EMPTY_DRAFT.termsDays)
+    setErrors({})
+    setEditing(null)
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (deleting === null) {
+      return
+    }
+    await writes.write(
+      { collection: 'customers', op: 'delete', docId: deleting.id, payload: null, ifMatch: deleting.rev ?? null },
+      { success: COPY.sales.customerDeleted },
+    )
+    setDeleting(null)
+  }
+
+  const submit = async (): Promise<void> => {
+    const built = customerBody({ name, phone, type, creditLimitEgp, termsDays })
+    setErrors(built.errors)
+    const rawBody = built.body
+    if (rawBody === null) {
+      return
+    }
+    // The builder always sends `is_active: true` (the create contract); an edit
+    // must carry the row's own flag so updating never silently reactivates.
+    const body = editing === null ? rawBody : { ...rawBody, is_active: editing.is_active }
+    const online = snapshot.reachable && navigator.onLine
+    const queued = await writes.write(
+      editing === null
+        ? { collection: 'customers', op: 'create', docId: localRecordId(), payload: body }
+        : { collection: 'customers', op: 'update', docId: editing.id, payload: body, ifMatch: editing.rev ?? null },
+      {
+        success:
+          editing === null
+            ? online
+              ? COPY.sales.customerSaved
+              : COPY.sales.customerQueued
+            : online
+              ? COPY.sales.customerUpdated
+              : COPY.sales.customerUpdatedQueued,
+      },
+    )
+    if (!queued) {
+      return
+    }
+    resetForm()
     setShowForm(false)
   }
 
@@ -131,7 +195,14 @@ export function CustomersScreen(): React.JSX.Element {
             <Button variant="secondary">{COPY.sales.invoices}</Button>
           </Link>
           {canWrite ? (
-            <Button variant="primary" onClick={() => setShowForm((current) => !current)} aria-expanded={showForm}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                resetForm()
+                setShowForm((current) => !current)
+              }}
+              aria-expanded={showForm}
+            >
               {COPY.sales.newCustomer}
             </Button>
           ) : null}
@@ -140,7 +211,7 @@ export function CustomersScreen(): React.JSX.Element {
 
       {showForm ? (
         <Card as="section" className="flex flex-col gap-3">
-          <SectionTitle id="customer-form">{COPY.sales.newCustomer}</SectionTitle>
+          <SectionTitle id="customer-form">{editing === null ? COPY.sales.newCustomer : COPY.sales.editCustomer}</SectionTitle>
           <TextField
             id="customer-name"
             label={COPY.sales.customerName}
@@ -201,8 +272,8 @@ export function CustomersScreen(): React.JSX.Element {
               variant="secondary"
               disabled={writes.busy}
               onClick={() => {
+                resetForm()
                 setShowForm(false)
-                setErrors({})
               }}
             >
               {COPY.common.cancel}
@@ -210,6 +281,17 @@ export function CustomersScreen(): React.JSX.Element {
           </div>
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={COPY.sales.deleteCustomerConfirm}
+        body={deleting === null ? null : `${deleting.name} — ${COPY.sales.deleteCustomerHelp}`}
+        confirmLabel={COPY.common.delete}
+        destructive
+        busy={writes.busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleting(null)}
+      />
 
       <DataTable
         caption={COPY.sales.customers}

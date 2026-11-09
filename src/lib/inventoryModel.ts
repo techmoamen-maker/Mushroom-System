@@ -166,6 +166,57 @@ export function receiveBody(draft: ReceiveDraft): BodyResult<'itemId' | 'qty' | 
   }))
 }
 
+export interface ItemDraft {
+  name: string
+  category: InventoryCategory | ''
+  baseUnit: InventoryItemDoc['base_unit'] | ''
+  safetyQty: string
+  unitCostEgp: string
+  packSize: string
+  isActive: boolean
+}
+
+type ItemField = 'name' | 'category' | 'baseUnit' | 'safetyQty' | 'unitCost' | 'packSize'
+
+export function itemBody(draft: ItemDraft): BodyResult<ItemField> {
+  const errors: Partial<Record<ItemField, string>> = {}
+  if (draft.name.trim() === '') {
+    errors.name = COPY.inventory.errItemName
+  }
+  if (draft.category === '') {
+    errors.category = COPY.inventory.errItemCategory
+  }
+  if (draft.baseUnit === '') {
+    errors.baseUnit = COPY.inventory.errItemCategory
+  }
+  const safety = parseNumberField('weight', draft.safetyQty)
+  if (safety === null || safety < 0) {
+    errors.safetyQty = COPY.inventory.errSafety
+  }
+  const cost = parseNumberField('money', draft.unitCostEgp)
+  if (cost === null || cost < 0) {
+    errors.unitCost = COPY.fields.errMoney
+  }
+  let packSize: number | null = null
+  if (draft.packSize.trim() !== '') {
+    const parsed = parseNumberField('weight', draft.packSize)
+    if (parsed === null || parsed <= 0) {
+      errors.packSize = COPY.inventory.errSafety
+    } else {
+      packSize = parsed
+    }
+  }
+  return build(errors, () => ({
+    name: draft.name.trim(),
+    category: draft.category,
+    base_unit: draft.baseUnit,
+    safety_stock_qty: safety ?? 0,
+    default_unit_cost_piastres: cost ?? 0,
+    pack_size_milli: packSize,
+    is_active: draft.isActive,
+  }))
+}
+
 export type AdjustDirection = 'in' | 'out' | ''
 
 export interface AdjustDraft {

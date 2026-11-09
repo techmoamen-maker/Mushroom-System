@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { COPY } from '@/src/lib/i18n'
+import { formatEgp } from '@/src/lib/money'
 import { formatDate, isoDateToday, moneyEgp } from '@/src/lib/format'
 import type { ChamberRow, CycleRow } from '@/src/lib/chambers'
 import { dedupeCycles, localRecordId } from '@/src/lib/cycleRules'
@@ -31,6 +32,7 @@ import { useAction, useWrite } from '@/src/hooks/useWrites'
 import { getRuntime } from '@/src/hooks/runtime'
 import { Bdi } from '@/src/components/Bdi'
 import { Button } from '@/src/components/primitives/Button'
+import { ConfirmDialog } from '@/src/components/primitives/ConfirmDialog'
 import { DataTable, type Column } from '@/src/components/primitives/DataTable'
 import { EmptyState } from '@/src/components/primitives/EmptyState'
 import { NumberField } from '@/src/components/primitives/NumberField'
@@ -76,6 +78,8 @@ export function ExpensesScreen(): React.JSX.Element {
   const [errors, setErrors] = useState<Partial<Record<ExpenseFieldError, string>>>({})
   const [filter, setFilter] = useState<Filter>('all')
   const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<ExpenseRow | null>(null)
+  const [deleting, setDeleting] = useState<ExpenseRow | null>(null)
   const [decided, setDecided] = useState<string | null>(null)
 
   const rows = expenseRows(expenses.rows)
@@ -104,14 +108,51 @@ export function ExpensesScreen(): React.JSX.Element {
   const submit = async (): Promise<void> => {
     const built = expenseBody({ cycleId, type, allocatedFrom, amountEgp, date, method, pettyCashId, note })
     setErrors(built.errors)
-    const body = built.body
-    if (body === null) {
+    const rawBody = built.body
+    if (rawBody === null) {
       return
+    }
+    // The create body carries `status: 'pending_approval'` and every required
+    // field. A PATCH must not restate `status` (the server locks it once
+    // decided) nor touch the locked fields of an approved/rejected row
+    // (server `guardUpdate`: ALREADY_DECIDED), so edits send a minimal patch.
+    let body: Record<string, unknown> | null = rawBody
+    if (editing !== null) {
+      const mutable: Record<string, unknown> = {
+        occurred_at: rawBody['occurred_at'],
+        payment_method: rawBody['payment_method'],
+        petty_cash_id: rawBody['petty_cash_id'],
+      }
+      if (rawBody['note'] !== undefined) {
+        mutable['note'] = rawBody['note']
+      }
+      if (!isPending(editing)) {
+        body = mutable
+      } else {
+        body = {
+          cycle_id: rawBody['cycle_id'],
+          expense_type: rawBody['expense_type'],
+          allocated_from: rawBody['allocated_from'],
+          amount_piastres: rawBody['amount_piastres'],
+          ...mutable,
+        }
+      }
     }
     const online = snapshot.reachable && navigator.onLine
     const queued = await writes.write(
-      { collection: 'expenses', op: 'create', docId: localRecordId(), payload: body },
-      { success: online ? COPY.expense.saved : COPY.expense.queued },
+      editing === null
+        ? { collection: 'expenses', op: 'create', docId: localRecordId(), payload: body }
+        : { collection: 'expenses', op: 'update', docId: editing.id, payload: body, ifMatch: editing.rev ?? null },
+      {
+        success:
+          editing === null
+            ? online
+              ? COPY.expense.saved
+              : COPY.expense.queued
+            : online
+              ? COPY.expense.expenseUpdated
+              : COPY.expense.expenseUpdatedQueued,
+      },
     )
     if (!queued) {
       return
@@ -123,7 +164,33 @@ export function ExpensesScreen(): React.JSX.Element {
     setMethod('')
     setPettyCashId('')
     setNote('')
+    setEditing(null)
     setShowForm(false)
+  }
+
+  function startEdit(row: ExpenseRow): void {
+    setEditing(row)
+    setCycleId(row.cycle_id ?? '')
+    setType(row.expense_type)
+    setAllocatedFrom(row.allocated_from)
+    setAmountEgp(formatEgp(row.amount_piastres))
+    setDate(row.occurred_at.slice(0, 10))
+    setMethod(row.payment_method)
+    setPettyCashId(row.petty_cash_id ?? '')
+    setNote(row.note ?? '')
+    setErrors({})
+    setShowForm(true)
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (deleting === null) {
+      return
+    }
+    await writes.write(
+      { collection: 'expenses', op: 'delete', docId: deleting.id, payload: null, ifMatch: deleting.rev ?? null },
+      { success: COPY.expense.expenseDeleted },
+    )
+    setDeleting(null)
   }
 
   const decide = async (row: ExpenseRow, decision: 'approve' | 'reject'): Promise<void> => {
@@ -199,14 +266,47 @@ export function ExpensesScreen(): React.JSX.Element {
           <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
         ),
     },
+    {
+      key: 'actions',
+      header: COPY.expense.editEntry,
+      cell: (row) =>
+        canCreate ? (
+          <span className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => startEdit(row)}>
+              {COPY.expense.editEntry}
+            </Button>
+            <Button variant="secondary" onClick={() => setDeleting(row)}>
+              {COPY.common.delete}
+            </Button>
+          </span>
+        ) : (
+          <span className="text-xs text-ink-3">{COPY.common.notAvailable}</span>
+        ),
+    },
   ]
+
+  const editLocked = editing !== null && !isPending(editing)
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <ScreenTitle subtitle={snapshot.reachable ? null : COPY.expense.offline}>{COPY.expense.title}</ScreenTitle>
         {canCreate ? (
-          <Button variant="primary" onClick={() => setShowForm((current) => !current)} aria-expanded={showForm}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setCycleId('')
+              setType('')
+              setAllocatedFrom('direct')
+              setAmountEgp('')
+              setMethod('')
+              setPettyCashId('')
+              setNote('')
+              setEditing(null)
+              setShowForm((current) => !current)
+            }}
+            aria-expanded={showForm}
+          >
             {COPY.expense.entry}
           </Button>
         ) : null}
@@ -235,7 +335,12 @@ export function ExpensesScreen(): React.JSX.Element {
 
       {showForm ? (
         <Card as="section" className="flex flex-col gap-3">
-          <SectionTitle id="expense-form">{COPY.expense.entry}</SectionTitle>
+          <SectionTitle id="expense-form">{editing === null ? COPY.expense.entry : COPY.expense.editEntry}</SectionTitle>
+          {editLocked ? (
+            <p role="status" aria-live="polite" className="text-sm font-semibold text-warning">
+              {COPY.expense.lockedNote}
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap gap-2" role="group" aria-label={COPY.expense.category}>
             {EXPENSE_TYPES.map((option) => (
@@ -243,6 +348,7 @@ export function ExpensesScreen(): React.JSX.Element {
                 key={option}
                 variant={type === option ? 'primary' : 'secondary'}
                 aria-pressed={type === option}
+                disabled={editLocked}
                 onClick={() => setType(option)}
               >
                 {EXPENSE_TYPE_LABELS[option]}
@@ -263,6 +369,7 @@ export function ExpensesScreen(): React.JSX.Element {
             required
             placeholder={COPY.expense.pickCycle}
             error={errors.cycleId ?? null}
+            disabled={editLocked}
             onChange={setCycleId}
           />
 
@@ -272,6 +379,7 @@ export function ExpensesScreen(): React.JSX.Element {
                 key={option}
                 variant={allocatedFrom === option ? 'primary' : 'secondary'}
                 aria-pressed={allocatedFrom === option}
+                disabled={editLocked}
                 onClick={() => setAllocatedFrom(option)}
               >
                 {EXPENSE_ALLOCATION_LABELS[option]}
@@ -287,6 +395,7 @@ export function ExpensesScreen(): React.JSX.Element {
             required
             value={amountEgp}
             error={errors.amount ?? null}
+            disabled={editLocked}
             onValueChange={setAmountEgp}
           />
 
@@ -344,6 +453,7 @@ export function ExpensesScreen(): React.JSX.Element {
               disabled={writes.busy}
               onClick={() => {
                 setShowForm(false)
+                setEditing(null)
                 setErrors({})
               }}
             >
@@ -352,6 +462,17 @@ export function ExpensesScreen(): React.JSX.Element {
           </div>
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={COPY.expense.deleteExpenseConfirm}
+        body={COPY.expense.deleteExpenseHelp}
+        confirmLabel={COPY.common.delete}
+        destructive
+        busy={writes.busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleting(null)}
+      />
 
       <DataTable
         caption={COPY.expense.list}

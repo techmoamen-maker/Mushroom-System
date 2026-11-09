@@ -443,12 +443,12 @@ export function customerBody(draft: CustomerDraft): {
 }
 
 /** §4.18: a repeated name is a warning the farmer can type past, never a blocked submit. */
-export function duplicateName(customers: readonly CustomerRow[], name: string): boolean {
+export function duplicateName(customers: readonly CustomerRow[], name: string, excludeId: string | null = null): boolean {
   const needle = name.trim().toLowerCase()
   if (needle === '') {
     return false
   }
-  return customers.some((customer) => customer.name.trim().toLowerCase() === needle)
+  return customers.some((customer) => customer.id !== excludeId && customer.name.trim().toLowerCase() === needle)
 }
 
 /**

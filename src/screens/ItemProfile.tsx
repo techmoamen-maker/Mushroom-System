@@ -1,13 +1,16 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { COPY } from '@/src/lib/i18n'
+import { formatEgp } from '@/src/lib/money'
 import { formatDate, qtyMilliUnits, qtyWithUnit } from '@/src/lib/format'
 import type { WasteCategory } from '@/src/lib/data/schema/group-cycles'
 import type { UserDoc } from '@/src/lib/data/schema/group-identity'
 import {
+  CATEGORY_LABELS,
   MOVEMENT_LABELS,
   UNIT_LABEL,
   adjustBody,
+  itemBody,
   qtyMode,
   signedMovement,
   sortedMovements,
@@ -21,12 +24,14 @@ import { useCollection } from '@/src/hooks/useRecords'
 import { getRuntime } from '@/src/hooks/runtime'
 import { useSession } from '@/src/hooks/useSession'
 import { useSyncSnapshot } from '@/src/hooks/useSyncState'
-import { useAction } from '@/src/hooks/useWrites'
+import { useAction, useWrite } from '@/src/hooks/useWrites'
 import { Bdi } from '@/src/components/Bdi'
 import { Button } from '@/src/components/primitives/Button'
+import { ConfirmDialog } from '@/src/components/primitives/ConfirmDialog'
 import { DataTable, type Column } from '@/src/components/primitives/DataTable'
 import { EmptyState } from '@/src/components/primitives/EmptyState'
 import { NumberField } from '@/src/components/primitives/NumberField'
+import { Select } from '@/src/components/primitives/Select'
 import { TextField } from '@/src/components/primitives/TextField'
 import { Card, Chip, ScreenTitle, SectionTitle } from '@/src/components/primitives/Surface'
 
@@ -143,6 +148,8 @@ export function ItemProfileScreen(): React.JSX.Element {
           ) : null}
         </Card>
       )}
+
+      {item !== null && session.canAny(['masterdata.write']) ? <ItemEditCard item={item} /> : null}
 
       <DataTable
         caption={COPY.inventory.movements}
@@ -264,5 +271,177 @@ function StockPanel({ kind, itemId, unit }: { kind: PanelKind; itemId: string; u
         {title}
       </Button>
     </Card>
+  )
+}
+
+/**
+ * Item edit + delete (masterdata.write, the server's `inventoryItemConfig` key).
+ * The same outbox path as the create flows: offline it queues with the row's
+ * `rev` as `If-Match`, and the server answers the Arabic error if it refuses.
+ */
+function ItemEditCard({ item }: { item: StockItemRow }): React.JSX.Element {
+  const navigate = useNavigate()
+  const snapshot = useSyncSnapshot()
+  const writes = useWrite()
+  const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+
+  const [name, setName] = useState(item.name)
+  const [category, setCategory] = useState<StockItemRow['category'] | ''>(item.category)
+  const [baseUnit, setBaseUnit] = useState<StockItemRow['base_unit'] | ''>(item.base_unit)
+  const [safetyQty, setSafetyQty] = useState(qtyMilliUnits(item.safety_stock_qty, 3))
+  const [unitCostEgp, setUnitCostEgp] = useState(formatEgp(item.default_unit_cost_piastres))
+  const [packSize, setPackSize] = useState(item.pack_size_milli === null ? '' : qtyMilliUnits(item.pack_size_milli, 3))
+  const [isActive, setIsActive] = useState(item.is_active)
+  const [errors, setErrors] = useState<Partial<Record<'name' | 'category' | 'baseUnit' | 'safetyQty' | 'unitCost' | 'packSize', string>>>({})
+
+  const submit = async (): Promise<void> => {
+    const built = itemBody({ name, category, baseUnit, safetyQty, unitCostEgp, packSize, isActive })
+    setErrors(built.errors)
+    if (built.body === null) {
+      return
+    }
+    const online = snapshot.reachable && navigator.onLine
+    const queued = await writes.write(
+      { collection: 'inventory_items', op: 'update', docId: item.id, payload: built.body, ifMatch: item.rev ?? null },
+      { success: online ? COPY.inventory.itemUpdated : COPY.inventory.itemUpdatedQueued },
+    )
+    if (!queued) {
+      return
+    }
+    setOpen(false)
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    await writes.write(
+      { collection: 'inventory_items', op: 'delete', docId: item.id, payload: null, ifMatch: item.rev ?? null },
+      { success: COPY.inventory.itemDeleted },
+    )
+    setConfirming(false)
+    navigate('/inventory')
+  }
+
+  const dialog = (
+    <ConfirmDialog
+      open={confirming}
+      title={COPY.inventory.deleteItemConfirm}
+      body={`${item.name} — ${COPY.inventory.deleteItemHelp}`}
+      confirmLabel={COPY.common.delete}
+      destructive
+      busy={writes.busy}
+      onConfirm={() => void confirmDelete()}
+      onCancel={() => setConfirming(false)}
+    />
+  )
+
+  if (!open) {
+    return (
+      <>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => setOpen(true)}>
+            {COPY.inventory.editItem}
+          </Button>
+          <Button variant="secondary" onClick={() => setConfirming(true)}>
+            {COPY.common.delete}
+          </Button>
+        </div>
+        {dialog}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <Card as="section" className="flex flex-col gap-3">
+        <SectionTitle>{COPY.inventory.editItem}</SectionTitle>
+        <TextField id="item-name" label={COPY.inventory.name} required value={name} error={errors.name ?? null} onValueChange={setName} />
+        <Select
+          id="item-category"
+          label={COPY.inventory.category}
+          value={category}
+          options={(Object.keys(CATEGORY_LABELS) as StockItemRow['category'][]).map((option) => ({
+            value: option,
+            label: CATEGORY_LABELS[option],
+          }))}
+          required
+          placeholder={COPY.inventory.errItemCategory}
+          error={errors.category ?? null}
+          onChange={(value) => setCategory(value as StockItemRow['category'])}
+        />
+        <Select
+          id="item-unit"
+          label={COPY.inventory.unit}
+          value={baseUnit}
+          options={(Object.keys(UNIT_LABEL) as StockItemRow['base_unit'][]).map((option) => ({
+            value: option,
+            label: UNIT_LABEL[option],
+          }))}
+          required
+          placeholder={COPY.inventory.errItemCategory}
+          error={errors.baseUnit ?? null}
+          onChange={(value) => setBaseUnit(value as StockItemRow['base_unit'])}
+        />
+        <NumberField
+          id="item-safety"
+          mode="weight"
+          label={COPY.inventory.safety}
+          unit={baseUnit === '' ? undefined : UNIT_LABEL[baseUnit]}
+          value={safetyQty}
+          error={errors.safetyQty ?? null}
+          onValueChange={setSafetyQty}
+        />
+        <NumberField
+          id="item-unit-cost"
+          mode="money"
+          label={COPY.inventory.unitCost}
+          unit={COPY.common.egp}
+          value={unitCostEgp}
+          error={errors.unitCost ?? null}
+          onValueChange={setUnitCostEgp}
+        />
+        <NumberField
+          id="item-pack-size"
+          mode="weight"
+          label={COPY.inventory.packSize}
+          unit={baseUnit === '' ? undefined : UNIT_LABEL[baseUnit]}
+          value={packSize}
+          error={errors.packSize ?? null}
+          onValueChange={setPackSize}
+        />
+        <div className="flex flex-wrap gap-2" role="group" aria-label={COPY.inventory.active}>
+          <Button variant={isActive ? 'primary' : 'secondary'} aria-pressed={isActive} onClick={() => setIsActive(true)}>
+            {COPY.inventory.active}
+          </Button>
+          <Button variant={!isActive ? 'primary' : 'secondary'} aria-pressed={!isActive} onClick={() => setIsActive(false)}>
+            {COPY.inventory.inactive}
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" block loading={writes.busy} onClick={() => void submit()}>
+            {COPY.common.save}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={writes.busy}
+            onClick={() => {
+              setOpen(false)
+              setErrors({})
+            }}
+          >
+            {COPY.common.cancel}
+          </Button>
+        </div>
+      </Card>
+      <ConfirmDialog
+        open={confirming}
+        title={COPY.inventory.deleteItemConfirm}
+        body={`${item.name} — ${COPY.inventory.deleteItemHelp}`}
+        confirmLabel={COPY.common.delete}
+        destructive
+        busy={writes.busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setConfirming(false)}
+      />
+    </>
   )
 }
