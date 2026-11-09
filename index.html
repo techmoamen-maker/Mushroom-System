@@ -11,6 +11,11 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
+    <!-- First paint = Lock screen: warm the Convex API origin and the lock
+         badge before React renders, shaving a round-trip off LCP. -->
+    <link rel="preconnect" href="https://dynamic-rabbit-776.convex.site" crossorigin />
+    <link rel="preload" href="/mushroom-badge-128.webp" as="image" type="image/webp" />
+
     <meta name="theme-color" content="#081b10" />
 
     <!-- Cairo (WOFF2 subset, font-display: swap) loads via theme.css after

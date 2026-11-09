@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { COPY } from '@/src/lib/i18n'
 import { getRuntime } from '@/src/hooks/runtime'
 import { SessionProvider, useSession } from '@/src/hooks/useSession'
-import { Shell } from '@/src/components/Shell'
+const Shell = lazy(() => import('@/src/components/Shell').then((m) => ({ default: m.Shell })))
 import { AppUpdatePrompt } from '@/src/components/AppUpdatePrompt'
 import { RequirePermission } from '@/src/components/primitives/RoleGate'
 import { Skeleton } from '@/src/components/primitives/Surface'
@@ -130,7 +130,9 @@ export function App(): React.JSX.Element {
           <Route
             element={
               <Protected>
-                <Shell />
+                <Suspense fallback={<PageFallback />}>
+                  <Shell />
+                </Suspense>
               </Protected>
             }
           >
