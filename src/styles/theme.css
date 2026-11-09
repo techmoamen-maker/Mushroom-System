@@ -3,7 +3,8 @@
 /* Cairo (self-hosted variable font) — primary UI + Arabic face. */
 @font-face {
   font-family: 'Cairo';
-  src: url('/fonts/Cairo-Variable.ttf') format('truetype-variations');
+  src: url('/fonts/Cairo-Variable.woff2') format('woff2-variations');
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+2000-206F, U+20A0-20BF, U+2190-21FF, U+2200-22FF, U+2300-23FF, U+25A0-25FF, U+2600-26FF, U+2713-2714;
   font-weight: 200 1000;
   font-style: normal;
   font-display: swap;
