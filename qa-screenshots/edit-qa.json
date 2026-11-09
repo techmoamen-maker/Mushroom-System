@@ -1,0 +1,30 @@
+{
+  "owner": {
+    "customerCreated": 201,
+    "qaCycleReused": "7",
+    "expenseCreated": 201,
+    "itemCreatedViaApi": 201,
+    "customerEdited": true,
+    "customerDeleted": true,
+    "expenseEdited": true,
+    "itemEdited": true,
+    "itemDeleted": true
+  },
+  "supervisor": {
+    "expenseSeedStatus": 201,
+    "customerEditButtons": 0,
+    "expenseEditButtons": 3,
+    "expenseDeleteButtons": 3,
+    "expenseEdited": true,
+    "expenseDeleted": true,
+    "qaExpensesCleaned": true,
+    "itemEditButtons": 0
+  },
+  "technicalOperator": {
+    "expenseEditButtons": 0,
+    "customerEditButtons": 0
+  },
+  "consoleErrors": [
+    "supervisor: Failed to load resource: the server responded with a status of 403 ()"
+  ]
+}

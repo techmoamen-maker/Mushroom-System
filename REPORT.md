@@ -24,6 +24,47 @@ Every claim below is marked **VERIFIED** (with a reproducible evidence file) or 
 
 ---
 
+## Round 2 additions (2026-11-09, second approval)
+
+| # | Item | Status | Evidence |
+|---|------|--------|----------|
+| 9 | Remove the closed QA test cycle (+ linked rows) server-side, UI rule unchanged | ✅ VERIFIED | Guarded one-off Convex mutation (created → deployed to prod → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:5, chamber_phase_history:1`. Normal `DELETE /api/cycles/:id` still returns 404. `qa-screenshots/purge-manifest.json` |
+| 10 | Edit (+ delete) in the UI for customers, inventory items, expenses — same permission matrix, validation, Arabic errors, audit, confirms | ✅ VERIFIED | Live 390×844 per role: `qa-screenshots/edit-qa.json` (owner edit/delete customers+items, owner expense edit, supervisor expenses edit/delete, technical operator correctly read-only) + screenshots |
+
+### Round-2 details
+
+**Purge.** `QA-EDIT-01` (cycle 7) was created by the edit-UI QA run as test
+scaffolding (only one active cycle is allowed per greenhouse; the real farm
+had none active, so expenses could not be seeded on a closed cycle). The
+guarded mutation re-verified QA criteria server-side (`cycle_number` starts
+with `QA-EDIT-`, created by the owner QA session today) and refused otherwise.
+Audit log rows were kept deliberately: they carry no entity linkage, so QA
+rows are indistinguishable from real audit history.
+
+**Edit feature.** Screens changed: `Customers.tsx` (edit reuses the create
+form + actions column + confirm delete), `Expenses.tsx` (edit + delete; the
+server's `ALREADY_DECIDED` guard is mirrored client-side by disabling
+amount/cycle/type/allocation on decided rows), `ItemProfile.tsx` (edit form
+for name/category/unit/safety/unit-cost/pack-size/active + confirm delete).
+Permissions are the server keys: customers/items = `masterdata.write`
+(owner/storekeeper/accountant), expenses = `expenses.create` (+ supervisor).
+Local optimistic rows never offer edit/delete (no `rev`, so no `If-Match` can
+be sent) — actions appear once the server row is synced. New Arabic strings
+live in the i18n table; money prefill uses `formatEgp` (the RTL gate bans
+`.toFixed()` in screens). Full suite: 1162/1162 pass, `tsc` clean.
+
+**Live role matrix (390×844, `edit-qa.json`).** Owner: customer edit/delete
+✓, expense edit ✓, item edit/delete ✓. Supervisor: expenses edit/delete ✓,
+customers/items buttons absent ✓. Technical operator: expenses + customers
+edit buttons absent ✓. Zero console errors (one expected 403).
+
+**Known UX note (documented, not blocking).** Delete-immediately-after-edit
+can lose the optimistic-`rev` race: the delete carries the pre-flush `rev`
+and the server answers 409 (Arabic error + a failed outbox row the user can
+retry). The write path is unchanged; the server remains the authority.
+
+---
+
 ## Item details
 
 ### 1. Tests

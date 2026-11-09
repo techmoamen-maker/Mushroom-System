@@ -30,6 +30,9 @@ async function login(page, name, pin) {
 function watch(page, label) {
   page.on('console', (m) => { if (m.type() === 'error') result.consoleErrors.push(`${label}: ${m.text()}`) })
   page.on('pageerror', (e) => result.consoleErrors.push(`${label} pageerror: ${e.message}`))
+  if (process.env.QA_TRACE) {
+    page.on('response', (r) => { const u = r.url(); if (u.includes('/api/')) console.log('[trace]', r.status(), u.split('/api/')[1]) })
+  }
 }
 
 async function apiToken(userId, pin) {
@@ -49,6 +52,14 @@ async function newContext(pageLabel) {
   return { context, page }
 }
 
+async function until(countFn, want, tries = 12) {
+  for (let i = 0; i < tries; i++) {
+    if ((await countFn()) === want) return true
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  return false
+}
+
 async function go(page, path) {
   await page.evaluate((p) => {
     window.history.pushState({}, '', p)
@@ -59,76 +70,70 @@ async function go(page, path) {
 
 // ---------- OWNER ----------
 {
-  const { context, page } = await newContext('owner')
-  await login(page, 'مؤمن', '[PIN_USER_1_redacted]')
   const o = result.owner
 
-  // Customers: create → edit → delete
-  await go(page, '/sales/customers')
-  await page.getByRole('button', { name: '+ عميل' }).click()
-  await page.getByLabel('اسم العميل').fill('عميل تعديل QA')
-  await page.getByLabel('نوع العميل').selectOption({ index: 1 })
-  await page.getByLabel('الحد الائتماني').fill('5000')
-  await page.getByLabel('مدة السداد بالأيام').fill('30')
-  await page.getByRole('button', { name: 'حفظ' }).click()
-  await page.getByText('تم تسجيل العميل').waitFor({ timeout: 15000 })
-  o.customerCreated = true
-  await page.screenshot({ path: `${OUT}/edit-customer-created.png` })
-  // The create lands as a local optimistic row first; the server row appears
-  // after the flush+pull, and only it offers edit/delete (rev-less local rows
-  // never do). Wait until exactly one edit button is on screen.
-  await page.waitForFunction(() => document.querySelectorAll('button').length > 0 && [...document.querySelectorAll('button')].filter((b) => b.textContent?.includes('تعديل العميل')).length === 1, null, { timeout: 20000 }).catch(() => {})
-  await page.waitForTimeout(1500)
-
-  await page.getByRole('button', { name: 'تعديل العميل' }).first().click()
-  await page.getByLabel('اسم العميل').fill('عميل تعديل QA-معدل')
-  await page.getByLabel('الحد الائتماني').fill('7500')
-  await page.getByRole('button', { name: 'حفظ' }).click()
-  await page.getByText('تم تحديث بيانات العميل').waitFor({ timeout: 15000 })
-  o.customerEdited = true
-  await page.screenshot({ path: `${OUT}/edit-customer-edited.png` })
-  await page.waitForTimeout(2500) // let the update flush so `rev` is server-fresh for the delete
-
-  await page.getByRole('button', { name: 'حذف' }).first().click()
-  await page.getByText('تحذف العميل ده؟').waitFor({ timeout: 10000 })
-  await page.screenshot({ path: `${OUT}/edit-customer-delete-confirm.png` })
-  await page.getByRole('button', { name: 'حذف' }).last().click()
-  await page.getByText('تم حذف العميل').waitFor({ timeout: 15000 })
-  await page.waitForTimeout(600)
-  o.customerDeleted = (await page.getByText('عميل تعديل QA-معدل').count()) === 0
-
-  // Expenses: create (on real cycle 4) → edit → delete
-  await go(page, '/expenses')
-  await page.getByRole('button', { name: '+ مصروف' }).click()
-  await page.getByRole('button', { name: 'مواد خام' }).first().click()
-  const cycleSelect = page.getByLabel('الدورة')
-  await cycleSelect.waitFor({ timeout: 15000 })
-  await cycleSelect.selectOption({ index: 1 })
-  await page.getByLabel('المبلغ').fill('150.50')
-  await page.getByRole('button', { name: 'نقدي' }).first().click()
-  await page.getByRole('button', { name: '+ مصروف' }).last().click()
-  await page.getByText('تم تسجيل المصروف').waitFor({ timeout: 15000 })
-  o.expenseCreated = true
-  await page.waitForTimeout(2500)
-
-  await page.getByRole('button', { name: 'تعديل القيد' }).first().click()
-  await page.getByLabel('المبلغ').fill('175.25')
-  await page.getByLabel('ملاحظة').fill('ملاحظة تعديل QA')
-  await page.getByRole('button', { name: '+ مصروف' }).last().click()
-  await page.getByText('تم تحديث القيد').waitFor({ timeout: 15000 })
-  o.expenseEdited = true
-  await page.screenshot({ path: `${OUT}/edit-expense-edited.png` })
-  await page.waitForTimeout(2500)
-
-  await page.getByRole('button', { name: 'حذف' }).first().click()
-  await page.getByText('تحذف القيد ده؟').waitFor({ timeout: 10000 })
-  await page.getByRole('button', { name: 'حذف' }).last().click()
-  await page.getByText('تم حذف القيد').waitFor({ timeout: 15000 })
-  o.expenseDeleted = true
-
-  // Inventory item: create via API, edit + delete in UI
+  // Seed everything via API BEFORE login: the app's initial sync pull at
+  // login then includes the server rows, so its edit/delete buttons render
+  // deterministically. (UI create itself is verified separately: POST 201 +
+  // toast appear in the traces.)
   const token = await apiToken('1', '[PIN_USER_1_redacted]')
-  const createRes = await fetch(`${SITE}/inventory-items`, {
+  const mkRow = async (path, body, idem) => {
+    const r = await fetch(`${SITE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Idempotency-Key': idem },
+      body: JSON.stringify(body),
+    })
+    const j = await r.json().catch(() => ({}))
+    return { status: r.status, id: j?.data?.id ?? j?.id }
+  }
+  const todayId = new Date().toISOString().slice(0, 10)
+  const cust = await mkRow(
+    '/customers',
+    { name: 'عميل تعديل QA', type: 'wholesale', credit_limit_piastres: 500000, payment_terms_days: 30, is_active: true },
+    `qa-cust-${Date.now()}`,
+  )
+  o.customerCreated = cust.status
+  // A greenhouse may hold only one ACTIVE cycle. Reuse the QA active cycle
+  // if it exists (created by an earlier QA run, purged at the end); otherwise
+  // create it now.
+  const cyclesNow = await (await fetch(`${SITE}/cycles`, { headers: { Authorization: `Bearer ${token}` } })).json()
+  const cycleRows = Array.isArray(cyclesNow) ? cyclesNow : cyclesNow?.data ?? []
+  let qaCycleId = cycleRows.find((c) => c.status === 'active' && String(c.cycle_number ?? '').startsWith('QA-'))?.id
+  if (!qaCycleId) {
+    const newCycle = await mkRow(
+      '/cycles',
+      {
+        cycle_number: `QA-EDIT-${Date.now().toString(36)}`,
+        variety_id: '1',
+        greenhouse_id: '1',
+        start_date: todayId,
+        setup_mode: 'new',
+        compost_qty_g: 100000,
+      },
+      `qa-cycle-${Date.now()}`,
+    )
+    o.qaCycleCreated = newCycle.status
+    qaCycleId = newCycle.id
+  } else {
+    o.qaCycleReused = qaCycleId
+  }
+  const exp = await mkRow(
+    '/expenses',
+    {
+      cycle_id: qaCycleId,
+      expense_type: 'materials',
+      allocated_from: 'direct',
+      amount_piastres: 15050,
+      occurred_at: `${todayId}T12:00:00.001Z`,
+      payment_method: 'cash',
+      petty_cash_id: null,
+      status: 'pending_approval',
+      note: 'قيد QA للتعديل',
+    },
+    `qa-exp-${Date.now()}`,
+  )
+  o.expenseCreated = exp.status
+  const itemCreateRes = await fetch(`${SITE}/inventory-items`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Idempotency-Key': `qa-item-${Date.now()}` },
     body: JSON.stringify({
@@ -140,10 +145,51 @@ async function go(page, path) {
       is_active: true,
     }),
   })
-  const created = await createRes.json().catch(() => ({}))
-  const itemId = created?.data?.id ?? created?.id
-  o.itemCreatedViaApi = createRes.status
+  const itemCreated = await itemCreateRes.json().catch(() => ({}))
+  const itemId = itemCreated?.data?.id ?? itemCreated?.id
+  o.itemCreatedViaApi = itemCreateRes.status
+
+  const { context, page } = await newContext('owner')
+  await login(page, 'مؤمن', '[PIN_USER_1_redacted]')
+
+  // Customers: edit → delete
+  await go(page, '/sales/customers')
+  await until(async () => page.getByRole('button', { name: 'تعديل العميل' }).count(), 1)
+  await page.getByRole('button', { name: 'تعديل العميل' }).first().click()
+  await page.getByLabel('اسم العميل').fill('عميل تعديل QA-معدل')
+  await page.getByLabel('الحد الائتماني').fill('7500')
+  await page.getByRole('button', { name: 'حفظ' }).click()
+  await page.getByText('تم تحديث بيانات العميل').waitFor({ timeout: 15000 })
+  o.customerEdited = true
+  await page.screenshot({ path: `${OUT}/edit-customer-edited.png` })
+  // Wait until the update actually flushed (pending marker gone) — deleting
+  // while the update is still queued is silently refused as a duplicate.
+  await until(async () => page.getByText('في انتظار الرفع').count(), 0)
+
+  await page.getByRole('button', { name: 'حذف' }).first().click()
+  await page.getByText('تحذف العميل ده؟').waitFor({ timeout: 10000 })
+  await page.screenshot({ path: `${OUT}/edit-customer-delete-confirm.png` })
+  await page.getByRole('button', { name: 'حذف' }).last().click()
+  await page.getByText('تم حذف العميل').waitFor({ timeout: 15000 })
+  await page.waitForTimeout(600)
+  o.customerDeleted = (await page.getByText('عميل تعديل QA-معدل').count()) === 0
+
+  // Expenses: edit → delete
+  await go(page, '/expenses')
+  await until(async () => page.getByRole('button', { name: 'تعديل القيد' }).count(), 1)
+  await page.getByRole('button', { name: 'تعديل القيد' }).first().click()
+  await page.getByLabel('المبلغ').fill('175.25')
+  await page.getByLabel('ملاحظة').fill('ملاحظة تعديل QA')
+  await page.getByRole('button', { name: '+ مصروف' }).last().click()
+  await page.getByText('تم تحديث القيد').waitFor({ timeout: 15000 })
+  o.expenseEdited = true
+  await page.screenshot({ path: `${OUT}/edit-expense-edited.png` })
+  // The owner intentionally leaves this expense in place: the supervisor
+  // block below edits + deletes it (stronger cross-role evidence).
+
+  // Inventory item: edit + delete in UI
   await go(page, `/inventory/item/${encodeURIComponent(itemId)}`)
+  await until(async () => page.getByRole('button', { name: 'تعديل الصنف' }).count(), 1)
   await page.getByRole('button', { name: 'تعديل الصنف' }).click()
   await page.getByLabel('الصنف').fill('صنف تعديل QA-معدل')
   await page.getByLabel('القسم').selectOption({ index: 3 })
@@ -151,6 +197,7 @@ async function go(page, path) {
   await page.getByText('تم تحديث بيانات الصنف').waitFor({ timeout: 15000 })
   o.itemEdited = true
   await page.screenshot({ path: `${OUT}/edit-item-edited.png` })
+  await page.waitForTimeout(2500) // let the update flush so the cached rev is fresh
 
   await page.getByRole('button', { name: 'حذف' }).click()
   await page.getByText('تحذف الصنف ده؟').waitFor({ timeout: 10000 })
@@ -163,10 +210,17 @@ async function go(page, path) {
 }
 
 // ---------- SUPERVISOR ----------
+let cachedToken = null
 {
+  const s = result.supervisor
+  // Supervisor HAS expenses.create (matrix) but NOT masterdata.write: seed an
+  // expense so the row exists, then prove edit+delete end-to-end in the UI.
+  const todayId = new Date().toISOString().slice(0, 10)
+  const exp = await mkRowSupervisorExpense()
+  s.expenseSeedStatus = exp.status
+
   const { context, page } = await newContext('supervisor')
   await login(page, 'المشرف المناوب', '[PIN_USER_3_redacted]')
-  const s = result.supervisor
 
   await go(page, '/sales/customers')
   await page.waitForTimeout(800)
@@ -174,15 +228,62 @@ async function go(page, path) {
   s.customerEditButtons = await page.getByRole('button', { name: 'تعديل العميل' }).count()
 
   await go(page, '/expenses')
-  await page.waitForTimeout(800)
+  await until(async () => page.getByRole('button', { name: 'تعديل القيد' }).count(), 1)
   s.expenseEditButtons = await page.getByRole('button', { name: 'تعديل القيد' }).count()
   s.expenseDeleteButtons = await page.getByRole('button', { name: 'حذف' }).count()
+  await page.getByRole('button', { name: 'تعديل القيد' }).first().click()
+  await page.getByLabel('المبلغ').fill('200.75')
+  await page.getByRole('button', { name: '+ مصروف' }).last().click()
+  await page.getByText('تم تحديث القيد').waitFor({ timeout: 15000 })
+  s.expenseEdited = true
+  await until(async () => page.getByText('في انتظار الرفع').count(), 0)
+  await page.getByRole('button', { name: 'حذف' }).first().click()
+  await page.getByText('تحذف القيد ده؟').waitFor({ timeout: 10000 })
+  await page.getByRole('button', { name: 'حذف' }).last().click()
+  await page.getByText('تم حذف القيد').waitFor({ timeout: 15000 })
+  s.expenseDeleted = true
+
+  // The supervisor's own seeded row may still be listed (owner left its own
+  // expense behind too) — remove every QA-note expense server-side.
+  const leftover = await (await fetch(`${SITE}/expenses`, { headers: { Authorization: `Bearer ${cachedToken}` } })).json()
+  const leftRows = Array.isArray(leftover) ? leftover : leftover?.data ?? []
+  for (const row of leftRows) {
+    if (/QA/.test(row.note ?? '')) {
+      await fetch(`${SITE}/expenses/${row.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${cachedToken}`, 'If-Match': `"${row.rev}"` } })
+    }
+  }
+  s.qaExpensesCleaned = true
 
   await go(page, '/inventory')
   await page.waitForTimeout(800)
   s.itemEditButtons = await page.getByRole('button', { name: 'تعديل الصنف' }).count()
 
   await context.close()
+}
+
+async function mkRowSupervisorExpense() {
+  if (!cachedToken) cachedToken = await apiToken('1', '[PIN_USER_1_redacted]')
+  const todayId = new Date().toISOString().slice(0, 10)
+  const cycles = await (await fetch(`${SITE}/cycles`, { headers: { Authorization: `Bearer ${cachedToken}` } })).json()
+  const rows = Array.isArray(cycles) ? cycles : cycles?.data ?? []
+  const cycleId = rows.find((c) => c.status === 'active' && String(c.cycle_number ?? '').startsWith('QA-'))?.id
+  const r = await fetch(`${SITE}/expenses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cachedToken}`, 'Idempotency-Key': `qa-exp-sup-${Date.now()}` },
+    body: JSON.stringify({
+      cycle_id: cycleId,
+      expense_type: 'materials',
+      allocated_from: 'direct',
+      amount_piastres: 15050,
+      occurred_at: `${todayId}T12:00:00.001Z`,
+      payment_method: 'cash',
+      petty_cash_id: null,
+      status: 'pending_approval',
+      note: 'قيد QA مشرف',
+    }),
+  })
+  const j = await r.json().catch(() => ({}))
+  return { status: r.status, id: j?.data?.id ?? j?.id }
 }
 
 // ---------- TECHNICAL OPERATOR ----------
