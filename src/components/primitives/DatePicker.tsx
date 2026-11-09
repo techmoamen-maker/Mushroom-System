@@ -29,7 +29,7 @@ function optionList(count: number, offset = 1): { value: number; label: string }
 }
 
 const selectClasses =
-  'min-h-[var(--size-touch)] w-full rounded-[var(--radius-field)] border border-line bg-surface-2 px-2 text-base tabular-nums text-ink disabled:bg-brand-50'
+  'min-h-[var(--size-touch)] w-full rounded-[var(--radius-field)] border border-line bg-surface-2 px-2 text-base tabular-nums text-ink disabled:bg-brand-50 disabled:text-brand-900/50'
 
 export function DatePicker({
   id,
@@ -114,7 +114,7 @@ export function DatePicker({
         <button
           type="button"
           disabled={disabled}
-          className="min-h-[var(--size-touch)] rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-brand-700 disabled:bg-brand-50"
+          className="min-h-[var(--size-touch)] rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-gold-400 disabled:bg-brand-50 disabled:text-brand-900/50"
           onClick={() => onValueChange(isoDateShift(-1))}
         >
           {COPY.common.yesterday}
@@ -122,7 +122,7 @@ export function DatePicker({
         <button
           type="button"
           disabled={disabled}
-          className="min-h-[var(--size-touch)] rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-brand-700 disabled:bg-brand-50"
+          className="min-h-[var(--size-touch)] rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-gold-400 disabled:bg-brand-50 disabled:text-brand-900/50"
           onClick={() => onValueChange(isoDateToday())}
         >
           {COPY.common.today}

@@ -26,7 +26,7 @@ type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
 
 const CHIP_TONES: Record<Tone, string> = {
   // Text uses the -strong pairs so chip text passes AA (≥ 4.5:1) on the soft bg.
-  neutral: 'bg-brand-50 text-ink-2',
+  neutral: 'bg-brand-50 text-brand-900',
   success: 'bg-success-soft text-success-strong',
   warning: 'bg-warning-soft text-warning-strong',
   danger: 'bg-danger-soft text-danger-strong',
@@ -58,11 +58,11 @@ export function Chip({
  */
 const CHAMBER_CHIP_CLASSES: Record<ChamberState, { chip: string; dot: string }> = {
   idle: { chip: 'bg-chamber-idle/20 text-ink', dot: 'bg-chamber-idle' },
-  sanitation: { chip: 'bg-chamber-sanitation/20 text-brand-900', dot: 'bg-chamber-sanitation' },
-  incubation: { chip: 'bg-chamber-incubation/20 text-brand-900', dot: 'bg-chamber-incubation' },
-  casing: { chip: 'bg-chamber-casing/20 text-brand-900', dot: 'bg-chamber-casing' },
-  cropping: { chip: 'bg-chamber-cropping/20 text-brand-900', dot: 'bg-chamber-cropping' },
-  steam_out: { chip: 'bg-chamber-steam-out/20 text-brand-900', dot: 'bg-chamber-steam-out' },
+  sanitation: { chip: 'bg-chamber-sanitation/20 text-ink', dot: 'bg-chamber-sanitation' },
+  incubation: { chip: 'bg-chamber-incubation/20 text-ink', dot: 'bg-chamber-incubation' },
+  casing: { chip: 'bg-chamber-casing/20 text-ink', dot: 'bg-chamber-casing' },
+  cropping: { chip: 'bg-chamber-cropping/20 text-ink', dot: 'bg-chamber-cropping' },
+  steam_out: { chip: 'bg-chamber-steam-out/20 text-ink', dot: 'bg-chamber-steam-out' },
   maintenance: { chip: 'bg-chamber-maintenance/20 text-ink', dot: 'bg-chamber-maintenance' },
 }
 
@@ -84,12 +84,12 @@ export function ChamberDot({ state }: { state: ChamberState }): React.JSX.Elemen
 }
 
 export function Skeleton({ className = '' }: { className?: string }): React.JSX.Element {
-  return <span aria-hidden="true" className={`block animate-shimmer rounded-[var(--radius-field)] bg-brand-100 ${className}`} />
+  return <span aria-hidden="true" className={`block animate-shimmer rounded-[var(--radius-field)] bg-ink/10 ${className}`} />
 }
 
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }): React.JSX.Element {
   return (
-    <h2 id={id} className="text-base font-semibold text-brand-700">
+    <h2 id={id} className="text-base font-semibold text-ink">
       {children}
     </h2>
   )
@@ -98,7 +98,7 @@ export function SectionTitle({ children, id }: { children: ReactNode; id?: strin
 export function ScreenTitle({ children, subtitle = null }: { children: ReactNode; subtitle?: ReactNode }): React.JSX.Element {
   return (
     <header className="flex flex-col gap-1">
-      <h1 className="text-xl font-semibold text-brand-800">{children}</h1>
+      <h1 className="text-xl font-semibold text-ink">{children}</h1>
       {subtitle === null ? null : <p className="text-sm text-ink-2">{subtitle}</p>}
     </header>
   )

@@ -83,7 +83,7 @@ export function InventoryReceiveScreen(): React.JSX.Element {
       <div className="flex flex-col gap-4">
         <ScreenTitle>{COPY.inventory.receive}</ScreenTitle>
         <EmptyState title={COPY.inventory.empty} />
-        <Link to="/inventory" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700">
+        <Link to="/inventory" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400">
           {COPY.inventory.title}
         </Link>
       </div>

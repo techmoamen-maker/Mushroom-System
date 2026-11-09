@@ -250,7 +250,7 @@ export function ExpensesScreen(): React.JSX.Element {
             ))}
           </div>
           {errors.type === undefined ? null : (
-            <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger">
+            <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger-strong">
               {errors.type}
             </p>
           )}
@@ -305,7 +305,7 @@ export function ExpensesScreen(): React.JSX.Element {
             ))}
           </div>
           {errors.method === undefined ? null : (
-            <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger">
+            <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger-strong">
               {errors.method}
             </p>
           )}
@@ -367,7 +367,7 @@ export function ExpensesScreen(): React.JSX.Element {
         empty={<EmptyState title={COPY.expense.empty} helper={COPY.expense.offline} />}
       />
 
-      <Link to="/sales" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700">
+      <Link to="/sales" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400">
         {COPY.sales.title}
       </Link>
     </div>

@@ -50,7 +50,7 @@ export function SalesScreen(): React.JSX.Element {
       cell: (row) => (
         <Link
           to={`/sales/invoices/${encodeURIComponent(row.id)}`}
-          className="inline-flex min-h-[var(--size-touch)] flex-col justify-center font-semibold text-brand-700 hover:underline"
+          className="inline-flex min-h-[var(--size-touch)] flex-col justify-center font-semibold text-gold-400 hover:underline"
         >
           {row.invoice_no === null ? (
             <span className="text-sm font-normal text-ink-2">{COPY.states.offlineQueued}</span>

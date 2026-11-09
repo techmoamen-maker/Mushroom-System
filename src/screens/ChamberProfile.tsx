@@ -147,7 +147,7 @@ export function ChamberProfileScreen(): React.JSX.Element {
             tabIndex={item.key === active ? 0 : -1}
             onClick={() => setTab(item.key)}
             className={`min-h-[var(--size-touch)] border-b-2 px-4 text-sm font-semibold ${
-              item.key === active ? 'border-brand-600 text-brand-700' : 'border-transparent text-ink-2'
+              item.key === active ? 'border-gold-500 text-gold-400' : 'border-transparent text-ink-2'
             }`}
           >
             {item.label}
@@ -224,7 +224,7 @@ function CyclePanel({
 
   return (
     <Card as="section" className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold text-brand-700">{COPY.cycle.title}</h2>
+      <h2 className="text-lg font-semibold text-ink">{COPY.cycle.title}</h2>
       <p className="text-sm text-ink-2">
         {`${COPY.cycle.batch}: `}
         <Bdi className="font-semibold text-ink">{batchId ?? COPY.cycle.batchPending}</Bdi>
@@ -235,7 +235,7 @@ function CyclePanel({
       </p>
       <p className="text-sm text-ink-2">
         {`${COPY.cycle.phase}: `}
-        <span className="font-semibold text-brand-700">{COPY.phases[phase]}</span>
+        <span className="font-semibold text-gold-400">{COPY.phases[phase]}</span>
       </p>
       {/* Arabic words with embedded counts: an RTL run, so no `<bdi>` — the digits keep their order. */}
       <p className="text-sm font-semibold text-ink tabular-nums">

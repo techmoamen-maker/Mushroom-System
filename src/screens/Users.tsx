@@ -246,7 +246,7 @@ export function UsersScreen(): React.JSX.Element {
               ))}
             </div>
             {errors.color === undefined ? null : (
-              <p role="alert" className="text-xs font-semibold text-danger">
+              <p role="alert" className="text-xs font-semibold text-danger-strong">
                 {errors.color}
               </p>
             )}

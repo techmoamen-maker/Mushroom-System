@@ -211,7 +211,7 @@ export function CycleProfileScreen(): React.JSX.Element {
           <Line label={COPY.cycle.chamber}>
             <Link
               to={`/chambers/${encodeURIComponent(chamber.code)}`}
-              className="inline-flex min-h-[var(--size-touch)] items-center gap-1 text-brand-700 hover:underline"
+              className="inline-flex min-h-[var(--size-touch)] items-center gap-1 text-gold-400 hover:underline"
               aria-label={COPY.dash.openChamber}
             >
               <Bdi>{chamber.code}</Bdi>
@@ -287,7 +287,7 @@ export function CycleProfileScreen(): React.JSX.Element {
                   aria-current={row.phase === doc.current_phase ? 'step' : undefined}
                   className="flex flex-wrap items-center gap-2 border-s-2 border-line ps-3 text-sm"
                 >
-                  <span className={row.phase === doc.current_phase ? 'font-semibold text-brand-700' : 'font-semibold text-ink'}>
+                  <span className={row.phase === doc.current_phase ? 'font-semibold text-gold-400' : 'font-semibold text-ink'}>
                     {phaseLabel(row.phase)}
                   </span>
                   <span className="text-ink-2">

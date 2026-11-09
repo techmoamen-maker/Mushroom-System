@@ -51,7 +51,7 @@ export function InventoryScreen(): React.JSX.Element {
       cell: (row) => (
         <Link
           to={`/inventory/item/${encodeURIComponent(row.item.id)}`}
-          className="inline-flex min-h-[var(--size-touch)] flex-col justify-center font-semibold text-brand-700 hover:underline"
+          className="inline-flex min-h-[var(--size-touch)] flex-col justify-center font-semibold text-gold-400 hover:underline"
         >
           <span>{row.item.name}</span>
           <span className="text-xs font-normal text-ink-3">{COPY.inventoryCategories[row.item.category]}</span>

@@ -17,8 +17,8 @@ const CLASSES: Record<SyncState, string> = {
   idle: 'bg-success-soft text-success',
   pending: 'bg-warning-soft text-warning',
   offline: 'bg-info-soft text-info',
-  failed: 'bg-danger-soft text-danger',
-  blocked: 'bg-danger-soft text-danger',
+  failed: 'bg-danger-soft text-danger-strong',
+  blocked: 'bg-danger-soft text-danger-strong',
 }
 
 /** The one global write-state pill (PLAN §3.4) — `aria-live` so it is announced. */

@@ -58,7 +58,7 @@ export function ScanScreen(): React.JSX.Element {
 
         <div aria-live="polite">
           {rejected === null ? null : (
-            <p role="alert" className="rounded-[var(--radius-field)] bg-danger-soft px-3 py-2 text-sm font-semibold text-brand-900">
+            <p role="alert" className="rounded-[var(--radius-field)] bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-strong">
               {COPY.qr.badCode} — <Bdi>{rejected}</Bdi>
             </p>
           )}
@@ -75,7 +75,7 @@ export function ScanScreen(): React.JSX.Element {
                   key={code}
                   type="button"
                   onClick={() => void openCode(code)}
-                  className="min-h-[var(--size-touch)] rounded-[var(--radius-chip)] bg-brand-50 px-3 text-sm font-semibold text-ink-2"
+                  className="min-h-[var(--size-touch)] rounded-[var(--radius-chip)] bg-brand-50 px-3 text-sm font-semibold text-brand-900"
                 >
                   <Bdi>{code}</Bdi>
                 </button>

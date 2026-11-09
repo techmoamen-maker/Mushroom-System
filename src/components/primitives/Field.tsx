@@ -13,7 +13,7 @@ export function Label({
   return (
     <label htmlFor={htmlFor} className="block text-sm font-semibold text-ink">
       {children}
-      {required ? <span className="ms-1 text-xs font-normal text-danger">({COPY.common.required})</span> : null}
+      {required ? <span className="ms-1 text-xs font-normal text-danger-strong">({COPY.common.required})</span> : null}
     </label>
   )
 }
@@ -23,7 +23,7 @@ export function FieldError({ id, message }: { id: string; message: string | null
     return null
   }
   return (
-    <p id={id} role="alert" className="text-xs font-semibold text-danger">
+    <p id={id} role="alert" className="text-xs font-semibold text-danger-strong">
       {message}
     </p>
   )

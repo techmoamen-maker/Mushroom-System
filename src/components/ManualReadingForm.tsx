@@ -92,7 +92,7 @@ export function ManualReadingForm({ chamberId, onRecorded }: ManualReadingFormPr
 
   return (
     <Card as="section" className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold text-brand-700">{COPY.chamber.recordManual}</h2>
+      <h2 className="text-lg font-semibold text-ink">{COPY.chamber.recordManual}</h2>
 
       <Select
         id="manual-metric"
@@ -123,7 +123,7 @@ export function ManualReadingForm({ chamberId, onRecorded }: ManualReadingFormPr
           {/* The depth is a chip group, not an input, so it gets a labelled group rather than a <label>. */}
           <span id="manual-depth-label" className="block text-sm font-semibold text-ink">
             {COPY.chamber.depth}
-            <span className="ms-1 text-xs font-normal text-danger">({COPY.common.required})</span>
+            <span className="ms-1 text-xs font-normal text-danger-strong">({COPY.common.required})</span>
           </span>
           <div
             role="group"
@@ -141,7 +141,7 @@ export function ManualReadingForm({ chamberId, onRecorded }: ManualReadingFormPr
                   setErrors((current) => ({ ...current, depth: undefined }))
                 }}
                 className={`min-h-[var(--size-touch)] min-w-[var(--size-touch)] rounded-[var(--radius-chip)] px-3 text-sm font-semibold ${
-                  depth === preset ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink-2'
+                  depth === preset ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-900'
                 }`}
               >
                 {`${preset} ${COPY.chamber.depthUnit}`}

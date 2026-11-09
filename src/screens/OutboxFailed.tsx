@@ -72,7 +72,7 @@ export function OutboxFailedScreen(): React.JSX.Element {
       </div>
 
       {snapshot.pendingCount > 0 ? (
-        <p role="status" className="rounded-[var(--radius-field)] bg-warning-soft px-3 py-2 text-sm font-semibold text-brand-900">
+        <p role="status" className="rounded-[var(--radius-field)] bg-warning-soft px-3 py-2 text-sm font-semibold text-warning-strong">
           {`${COPY.sync.pendingCount}: ${snapshot.pendingCount}`}
         </p>
       ) : null}

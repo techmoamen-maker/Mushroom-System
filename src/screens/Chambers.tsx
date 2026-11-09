@@ -67,7 +67,7 @@ export function ChambersScreen(): React.JSX.Element {
                 aria-label={`${COPY.chamber.title} ${chamber.code}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Bdi className="text-base font-bold text-brand-700">{chamber.code}</Bdi>
+                  <Bdi className="text-base font-bold text-gold-400">{chamber.code}</Bdi>
                   <ChamberChip state={state} label={COPY.chamberStates[state]} />
                 </div>
                 <p className="text-sm font-semibold">{chamber.name}</p>

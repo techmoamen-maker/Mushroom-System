@@ -52,7 +52,7 @@ export function ChartCard({
   return (
     <section className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface-2 p-4 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-brand-700">{title}</h2>
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {windows === null ? null : (
           <div className="flex gap-1" role="group" aria-label={COPY.chamber.chartTab}>
             {windows.map((window) => (
@@ -62,7 +62,7 @@ export function ChartCard({
                 aria-pressed={window.value === activeWindow}
                 onClick={() => onWindowChange?.(window.value)}
                 className={`min-h-[var(--size-touch)] rounded-[var(--radius-chip)] px-3 text-xs font-semibold ${
-                  window.value === activeWindow ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink-2'
+                  window.value === activeWindow ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-900'
                 }`}
               >
                 {window.label}
@@ -79,7 +79,7 @@ export function ChartCard({
                 aria-pressed={bucket.value === activeBucket}
                 onClick={() => onBucketChange?.(bucket.value)}
                 className={`min-h-[var(--size-touch)] rounded-[var(--radius-chip)] px-3 text-xs font-semibold ${
-                  bucket.value === activeBucket ? 'bg-brand-100 text-brand-900' : 'bg-brand-50 text-ink-2'
+                  bucket.value === activeBucket ? 'bg-brand-100 text-brand-900' : 'bg-brand-50 text-brand-900'
                 }`}
               >
                 {bucket.label}

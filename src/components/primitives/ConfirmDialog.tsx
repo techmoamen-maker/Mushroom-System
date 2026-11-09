@@ -93,7 +93,7 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         className="animate-sheet-in w-full max-w-md rounded-[var(--radius-card)] border border-line bg-surface-2 p-4 shadow-[var(--shadow-modal)]"
       >
-        <h2 id="confirm-dialog-title" className="text-lg font-semibold text-brand-700">
+        <h2 id="confirm-dialog-title" className="text-lg font-semibold text-ink">
           {title}
         </h2>
         {body === null ? null : <div className="mt-2 text-sm text-ink-2">{body}</div>}

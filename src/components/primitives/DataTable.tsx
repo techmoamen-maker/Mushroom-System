@@ -108,7 +108,7 @@ export function DataTable<T>({
               <th
                 key={column.key}
                 scope="col"
-                className={`px-3 py-3 text-xs font-semibold text-ink-2 ${ALIGN[column.align ?? 'start']} ${column.width ?? ''}`}
+                className={`px-3 py-3 text-xs font-semibold text-brand-900 ${ALIGN[column.align ?? 'start']} ${column.width ?? ''}`}
               >
                 {column.header}
               </th>
@@ -124,7 +124,7 @@ export function DataTable<T>({
                   <td key={column.key} className={`px-3 py-3 text-sm text-ink ${ALIGN[column.align ?? 'start']}`}>
                     {column.cell(row)}
                     {pendingKeys !== null && pendingKeys.has(key) ? (
-                      <span className="ms-2 inline-flex items-center rounded-[var(--radius-chip)] bg-warning-soft px-2 py-1 text-xs font-semibold text-warning">
+                      <span className="ms-2 inline-flex items-center rounded-[var(--radius-chip)] bg-warning-soft px-2 py-1 text-xs font-semibold text-warning-strong">
                         {COPY.sync.pendingCount}
                       </span>
                     ) : null}

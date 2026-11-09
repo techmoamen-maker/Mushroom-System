@@ -12,6 +12,26 @@
 /*
   Mushroom System — design tokens (Tailwind 4 CSS-first, no tailwind.config.js).
 
+  DARK THEME ("Forest Ledger"): the app surface is deep forest green; text is
+  the badge's ivory; gold is the accent. Values come from the brand badge
+  palette (public/brand/mushroom-logo-original.jpg): FOREST #0F2E1C family,
+  IVORY #FDF7E7, GOLD #C9A227.
+
+  THE ONE RULE that keeps this file small: semantic class names never moved
+  (bg-surface-2, text-ink, border-line, bg-*-soft, text-*-strong). The dark
+  swap happened HERE, in the values, not by renaming utilities in 30 screens.
+
+  Two surfaces exist by design:
+  - brand-50/100 stay LIGHT mint fills (selected cards, keypad keys, sticky
+    table headers, active nav rows) — they are the accent "ivory card" pop of
+    the dark UI and always pair with DARK text (brand-900/700), never ink-*.
+  - bg-*-soft are dark tinted panels (success/error inline statuses); text on
+    them is always the bright -strong pair (or ivory). Verified ≥ 4.5:1:
+    success-strong 9.87, warning-strong 8.19, danger-strong 8.26, info-strong
+    8.49 (computed, on the soft tints below).
+    Vivid-on-soft direct pairs also pass except danger (4.15 < 4.5) — so text
+    danger on a soft panel MUST be danger-strong (swept).
+
   FE-1 (Arabic RTL) is a document-level property set in index.html (lang="ar" dir="rtl").
   Components must use logical utilities only: ps-/pe-/ms-/me-/text-start/text-end.
   Never use ml-/mr-/pl-/pr-/left-/right- for layout — physical directions break RTL
@@ -24,7 +44,7 @@
 */
 
 @theme {
-  /* Brand */
+  /* Brand — mint scale intentionally stays light (accent fills on dark). */
   --color-brand-50: #eef7f0;
   --color-brand-100: #d6ecdc;
   --color-brand-200: #aed9bb;
@@ -39,43 +59,37 @@
   --color-gold-400: #e6c65a;
   --color-gold-500: #c9a227;
 
-  /* Semantic — PLAN §2.2 */
-  --color-success: #16a34a;
-  --color-success-soft: #dcfce7;
+  /* Semantic — DARK pairs. Vivid = fills, dots and icons; -strong = chip text. */
+  --color-success: #22c55e;
+  --color-success-soft: #0e3322;
   --color-warning: #f59e0b;
-  --color-warning-soft: #fef3c7;
+  --color-warning-soft: #3d2a0f;
   --color-danger: #dc2626;
-  --color-danger-soft: #fee2e2;
-  --color-info: #0ea5e9;
-  --color-info-soft: #e0f2fe;
+  --color-danger-soft: #3f1714;
+  --color-info: #38bdf8;
+  --color-info-soft: #0b2e42;
+  --color-success-strong: #86efac;
+  --color-warning-strong: #fbbf24;
+  --color-danger-strong: #fda4af;
+  --color-info-strong: #7dd3fc;
 
-  /*
-    AA text on tinted chip backgrounds: the dark -strong pairs are for chip TEXT.
-    The vivid tokens above stay for fills, dots and icons; text on a *-soft
-    background MUST use its -strong pair — FE-9 high-contrast rule for
-    bright-greenhouse light. Verified ≥ 4.5:1 (computed, not by eye):
-    success-strong 4.58, warning-strong 6.37, danger-strong 5.30, info-strong 5.17.
-  */
-  --color-success-strong: #15803d;
-  --color-warning-strong: #92400e;
-  --color-danger-strong: #b91c1c;
-  --color-info-strong: #0369a1;
-
-  /* Text + surfaces */
-  --color-ink: #0f2417;
-  --color-ink-2: #3d5a48;
-  /* Ink-3 is measured on the darkest bg it sits on (brand-50): 4.97:1 ≥ 4.5 AA. */
-  --color-ink-3: #5d6b7c;
-  --color-surface: #f4f9f5;
-  --color-surface-2: #ffffff;
-  --color-line: #d6ecdc;
+  /* Text + surfaces — ivory ink on forest. */
+  --color-ink: #fdf7e7;
+  /* Ink-2 sits on cards (surface-2): computed 8.45:1 on #0e2a19. */
+  --color-ink-2: #b7c4ae;
+  /* Ink-3 is measured on the darkest bg it sits on (surface #081b10): 6.35:1 ≥ 4.5 AA. */
+  --color-ink-3: #8c9f8c;
+  --color-surface: #081b10;
+  --color-surface-2: #0e2a19;
+  --color-line: #1e4230;
 
   /*
     Chamber status — PRD §7.1, named by the code enum (CHAMBER_STATES in
     src/lib/data/schema/conventions.ts:34-42), not by the old scaffold names.
     Mapping (PLAN deviation D-3): empty→idle, prep→sanitation,
     spawn-run→incubation, case→casing, harvest→cropping, pinning→steam_out,
-    rest→maintenance. Hex values are carried over unchanged.
+    rest→maintenance. Chips paint status at 20% over dark cards; chip text is
+    ivory (text-ink) — color is decoration, the Arabic word carries meaning.
   */
   --color-chamber-idle: #94a3b8;
   --color-chamber-sanitation: #38bdf8;
@@ -91,7 +105,7 @@
   --color-grade-c: #dc2626;
 
   /* Chart palette (one library only — PLAN §5) */
-  --color-chart-1: #2f8a52;
+  --color-chart-1: #4ea36c;
   --color-chart-2: #c9a227;
   --color-chart-3: #0ea5e9;
   --color-chart-4: #a855f7;
@@ -120,13 +134,17 @@
   --radius-card: 0.75rem;
   --radius-field: 0.5rem;
   --radius-chip: 999px;
-  --shadow-card: 0 1px 2px 0 rgb(15 36 23 / 0.08), 0 1px 3px 0 rgb(15 36 23 / 0.06);
-  --shadow-modal: 0 8px 24px 0 rgb(15 36 23 / 0.16);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.35), 0 1px 3px 0 rgb(0 0 0 / 0.25);
+  --shadow-modal: 0 12px 32px 0 rgb(0 0 0 / 0.5);
+--color-scrollbar-thin: #2a4633;
 
-  /* Sizes that primitives depend on (touch target, bars) */
-  --size-touch: 44px;
+  /* Sizes that primitives depend on (touch target, bars). Concrete values:
+     a custom property that refers to itself is invalid and computes to the
+     guaranteed-invalid value, so every min-h-[var(--size-touch)] collapsed. */
+  --size-touch: 48px;
   --size-key: 56px;
   --size-bar: 56px;
+  --size-role-card: 76px;
   --size-chamber-card: 96px;
 
   /* Fixed layers: content cap and the floating sync pill / toast stack */
@@ -199,6 +217,7 @@
 @layer base {
   /* iPhone home-indicator inset for the phone tab bar; 0 elsewhere. */
   :root {
+    color-scheme: dark;
     --safe-inset-bottom: env(safe-area-inset-bottom, 0rem);
   }
 
@@ -211,6 +230,20 @@
     background-color: var(--color-surface);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    /* Premium dark depth: faint gold-tinted glow behind the viewport. */
+    background-image: radial-gradient(120% 90% at 50% -10%, rgb(201 162 39 / 0.07), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background-color: var(--color-gold-500);
+    color: var(--color-brand-900);
+  }
+
+  /* Refined dark scrollbars (chromium + firefox). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar-thin) transparent;
   }
 
   /* Bidi: isolate Latin/number runs so mixed Arabic text renders predictably. */
@@ -218,9 +251,9 @@
     unicode-bidi: isolate;
   }
 
-  /* FE-9: visible keyboard focus, never on pointer clicks. */
+  /* FE-9: visible keyboard focus — gold ring reads on dark AND on mint fills. */
   :focus-visible {
-    outline: 2px solid var(--color-brand-500);
+    outline: 2px solid var(--color-gold-500);
     outline-offset: 2px;
     border-radius: var(--radius-field);
   }

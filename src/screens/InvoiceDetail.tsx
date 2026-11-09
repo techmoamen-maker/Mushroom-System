@@ -409,7 +409,7 @@ export function InvoiceDetailScreen(): React.JSX.Element {
             ))}
           </div>
           {payErrors.method === undefined ? null : (
-            <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger">
+            <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger-strong">
               {payErrors.method}
             </p>
           )}
@@ -437,7 +437,7 @@ export function InvoiceDetailScreen(): React.JSX.Element {
         </Card>
       ) : null}
 
-      <Link to="/sales" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700">
+      <Link to="/sales" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400">
         {COPY.sales.invoices}
       </Link>
 
