@@ -213,8 +213,7 @@ describe('deep link through the lock (§8 matrix)', () => {
     for (const digit of '[PIN_USER_1_redacted]') {
       await user.click(screen.getByRole('button', { name: digit }))
     }
-    await user.click(screen.getByRole('button', { name: COPY.lock.enter }))
-
+    // The fourth digit submits on its own; enter is only a fallback.
     await waitFor(() => {
       expect(server.calls.some((call) => call.path === `/api/cycles/by-batch/${BATCH}`)).toBe(true)
     })
