@@ -71,7 +71,7 @@ export function CyclesScreen(): React.JSX.Element {
       cell: (cycle) => (
         <Link
           to={`/cycles/${encodeURIComponent(cycle.id)}`}
-          className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700 hover:underline"
+          className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400 hover:underline"
           aria-label={`${COPY.cycle.title} ${cycle.batch_id ?? cycle.id}`}
         >
           <Bdi>{cycle.batch_id ?? COPY.cycle.batchPending}</Bdi>

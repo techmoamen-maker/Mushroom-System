@@ -76,7 +76,7 @@ function ChipGroup({
 function fieldError(errors: Partial<Record<OpsLogField, string>>, key: OpsLogField): React.JSX.Element | null {
   const message = errors[key]
   return message === undefined ? null : (
-    <p role="alert" className="text-xs font-semibold text-danger">
+    <p role="alert" className="text-xs font-semibold text-danger-strong">
       {message}
     </p>
   )
@@ -270,7 +270,7 @@ export function AiDiagnoseScreen(): React.JSX.Element {
          * the real field names.
          */
         <Card as="section" className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold text-brand-700">{COPY.ai.diagnosis}</h2>
+          <h2 className="text-lg font-semibold text-gold-400">{COPY.ai.diagnosis}</h2>
           <p className="text-sm text-ink">
             <Bdi>{JSON.stringify(result)}</Bdi>
           </p>
@@ -280,15 +280,15 @@ export function AiDiagnoseScreen(): React.JSX.Element {
 
       {refusal ? (
         <Card as="section" className="flex flex-col gap-2 bg-warning-soft">
-          <h2 className="text-lg font-semibold text-brand-900">{COPY.ai.title}</h2>
-          <p role="status" className="text-sm font-semibold text-brand-900">
+          <h2 className="text-lg font-semibold text-ink">{COPY.ai.title}</h2>
+          <p role="status" className="text-sm font-semibold text-warning-strong">
             {COPY.ai.unavailable}
           </p>
         </Card>
       ) : null}
 
       <Card as="section" className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-brand-700">{COPY.opsLog.title}</h2>
+        <h2 className="text-lg font-semibold text-gold-400">{COPY.opsLog.title}</h2>
         <p className="text-sm text-ink-2">{COPY.opsLog.help}</p>
 
         <DatePicker

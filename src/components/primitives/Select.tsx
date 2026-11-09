@@ -98,7 +98,7 @@ export function Select({
             onChange={(event) => onChange(event.target.value)}
             aria-invalid={error !== null}
             aria-describedby={error === null ? undefined : errorId}
-            className="w-full appearance-none rounded-[var(--radius-field)] border border-line bg-surface-2 ps-3 pe-9 text-sm text-ink disabled:bg-brand-50"
+            className="w-full appearance-none rounded-[var(--radius-field)] border border-line bg-surface-2 ps-3 pe-9 text-sm text-ink disabled:bg-brand-50 disabled:text-brand-900/50"
           >
             {placeholder === null ? null : <option value="">{placeholder}</option>}
             {options.map((option) => (
@@ -159,7 +159,7 @@ export function Select({
             setOpen(true)
           }
         }}
-        className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-field)] border border-line bg-surface-2 px-3 py-2 text-start text-sm text-ink disabled:bg-brand-50"
+        className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-field)] border border-line bg-surface-2 px-3 py-2 text-start text-sm text-ink disabled:bg-brand-50 disabled:text-brand-900/50"
       >
         <span className={selected === null ? 'text-ink-3' : ''}>{selected?.label ?? placeholder ?? COPY.common.search}</span>
         <ChevronDown aria-hidden="true" size={16} data-flip="true" className={open ? 'rotate-180' : ''} />
@@ -281,8 +281,8 @@ export function Select({
                   disabled={option.disabled === true}
                   onClick={() => pick(option)}
                   onFocus={() => setActiveIndex(index)}
-                  className={`flex w-full flex-col rounded-[var(--radius-field)] px-2 py-2 text-start text-sm hover:bg-brand-50 disabled:text-ink-3 ${
-                    index === activeIndex ? 'bg-brand-50' : ''
+                  className={`flex w-full flex-col rounded-[var(--radius-field)] px-2 py-2 text-start text-sm hover:bg-ink/10 disabled:text-ink-3 ${
+                    index === activeIndex ? 'bg-ink/10' : ''
                   }`}
                 >
                   <span className="font-semibold text-ink">{option.label}</span>

@@ -178,10 +178,5 @@ export function nextRange(from: string, to: string, edge: RangeEdge, picked: str
   return picked < from ? { from: farmDateAdd(picked, -1) ?? from, to: picked } : { from, to: picked }
 }
 
-/** §4.20: each hub card names the endpoint its numbers come from. */
-export const REPORT_SOURCES = {
-  pl: 'GET /cycles/:id/report/pl',
-  performance: 'GET /cycles/:id/report/performance',
-  chambers: 'GET /reports/chambers',
-  waste: 'GET /reports/waste',
-} as const
+/** Each hub card answers with plain Arabic about where its numbers come from — never an endpoint path. */
+export const REPORT_SOURCES = COPY.reports.sources

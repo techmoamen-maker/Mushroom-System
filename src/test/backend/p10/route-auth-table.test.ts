@@ -237,9 +237,9 @@ describe('no route is public by accident', () => {
     expect(health.status).toBe(200)
     const users = await farm.get('/auth/users')
     expect(users.status).toBe(200)
-    // The lock screen's tile list: no role, no hash, no attempt counter.
+    // The lock screen's tile list (FE-3 role grid): functional role, no hash, no attempt counter.
     const tiles = (users.body['data'] as Array<Record<string, unknown>>)[0]
-    expect(Object.keys(tiles ?? {}).sort()).toEqual(['color', 'id', 'name'])
+    expect(Object.keys(tiles ?? {}).sort()).toEqual(['color', 'id', 'name', 'role'])
     // The device lane authenticates with `X-Device-Key` inside the route (`convex/http.ts:197`), so an
     // anonymous request is refused as an unknown device, never as a missing session. First the fail-closed
     // half of that rule: with no pepper configured the lane refuses to guess one, and says so as `500`

@@ -4,12 +4,12 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { AlertTriangle, BarChart3, Boxes, Home, LogOut, MoreHorizontal, ReceiptText, Recycle, ScanLine, Scissors, Settings, Stethoscope, UserRound, Wallet, Warehouse, X } from 'lucide-react'
 import { COPY } from '@/src/lib/i18n'
 import { ALERTS_POLL_MS } from '@/src/lib/alerts'
-import { fetchEnvAlerts } from '@/src/hooks/api'
+import { fetchEnvAlerts, type SessionUser } from '@/src/hooks/api'
 import { useApiResource } from '@/src/hooks/useApiResource'
 import type { SessionValue } from '@/src/hooks/useSession'
 import { useSession } from '@/src/hooks/useSession'
 import { Bdi } from '@/src/components/Bdi'
-import { IconButton } from '@/src/components/primitives/Button'
+import { Button, IconButton } from '@/src/components/primitives/Button'
 import { SyncBadge } from '@/src/components/primitives/SyncBadge'
 import { ToastHost } from '@/src/components/primitives/Toast'
 
@@ -150,7 +150,7 @@ function AlertDot({ className }: { className: string }): React.JSX.Element {
 }
 
 function tabClasses(isActive: boolean): string {
-  return `${TAB_BASE} ${isActive ? 'text-brand-700' : 'text-ink-3'}`
+  return `${TAB_BASE} ${isActive ? 'text-gold-400' : 'text-ink-3'}`
 }
 
 function LogoutButton({ className }: { className: string }): React.JSX.Element {
@@ -205,7 +205,7 @@ function MoreSheet({ onClose }: { onClose: () => void }): React.JSX.Element {
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-brand-700">{COPY.nav.more}</h2>
+          <h2 className="text-base font-semibold text-ink">{COPY.nav.more}</h2>
           <IconButton label={COPY.common.close} icon={<X size={18} aria-hidden="true" />} onClick={onClose} />
         </div>
         <div className="flex flex-col gap-2">
@@ -244,12 +244,47 @@ function NavRow({ entry, dot = false }: { entry: NavEntry; dot?: boolean }): Rea
     <NavLink
       to={entry.to}
       end={entry.end}
-      className={({ isActive }) => `${ROW_BASE} ${isActive ? 'bg-brand-100 text-brand-900' : 'text-ink-2 hover:bg-brand-50'}`}
+      className={({ isActive }) => `${ROW_BASE} ${isActive ? 'bg-brand-100 text-brand-900' : 'text-ink-2 hover:bg-ink/10'}`}
     >
       {entry.icon}
       {entry.label}
       {dot ? <AlertDot className="ms-auto" /> : null}
     </NavLink>
+  )
+}
+
+function PinChangePrompt({ user }: { user: SessionUser }): React.JSX.Element | null {
+  const navigate = useNavigate()
+  const [dismissed, setDismissed] = useState(
+    () => sessionStorage.getItem(`pin-prompt-dismissed:${user.id}`) === '1',
+  )
+  if (user.pinChanged || dismissed) {
+    return null
+  }
+  const dismiss = (): void => {
+    // Non-blocking by product decision: a dismissal lasts for this signed-in session,
+    // keyed by user so the next person on the phone still sees their own prompt.
+    sessionStorage.setItem(`pin-prompt-dismissed:${user.id}`, '1')
+    setDismissed(true)
+  }
+  return (
+    <div
+      role="status"
+      className="mb-4 flex flex-col gap-3 rounded-[var(--radius-card)] border border-warning bg-warning-soft p-3 sm:flex-row sm:items-center"
+    >
+      <div className="flex-1">
+        <p className="text-sm font-semibold text-ink">{COPY.pinPrompt.title}</p>
+        <p className="text-xs text-ink-2">{COPY.pinPrompt.body}</p>
+      </div>
+      <div className="flex gap-2">
+        <Button variant="primary" onClick={() => navigate('/change-pin')}>
+          {COPY.pinPrompt.action}
+        </Button>
+        <Button variant="ghost" onClick={dismiss}>
+          {COPY.pinPrompt.later}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -282,7 +317,7 @@ export function Shell(): React.JSX.Element {
         >
           <div className="mb-4 flex items-center gap-2">
             <img src="/mushroom-badge-64.png" alt={COPY.app.name} width={32} height={32} className="size-8" />
-            <Bdi className="text-sm font-semibold text-brand-700">{COPY.app.name}</Bdi>
+            <Bdi className="text-sm font-semibold text-gold-400">{COPY.app.name}</Bdi>
           </div>
           {PRIMARY.map((entry) => (
             <NavRow key={entry.to} entry={entry} dot={dotFor(entry)} />
@@ -306,6 +341,7 @@ export function Shell(): React.JSX.Element {
 
         <main id="main-content" className="min-w-0 flex-1 px-4 pb-28 pt-4 md:pb-10">
           <div className="mx-auto w-full max-w-[var(--size-content)]">
+            {session.user === null ? null : <PinChangePrompt user={session.user} />}
             <Outlet />
           </div>
         </main>

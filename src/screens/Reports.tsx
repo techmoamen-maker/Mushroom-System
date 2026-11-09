@@ -103,7 +103,7 @@ export function ReportsScreen(): React.JSX.Element {
           const to = card.needsCycle ? `/reports/${card.segment}/${encodeURIComponent(cycleId)}` : `/reports/${card.segment}`
           return (
             <Card key={card.segment} as="li" className="flex flex-col gap-2">
-              <h2 className="text-base font-semibold text-brand-700">{card.title}</h2>
+              <h2 className="text-base font-semibold text-ink">{card.title}</h2>
               <Bdi className="text-xs text-ink-3">{card.source}</Bdi>
               {ready ? (
                 <Link to={to}>

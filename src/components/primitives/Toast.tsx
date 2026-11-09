@@ -6,7 +6,7 @@ import { useToasts } from '@/src/hooks/useSyncState'
 
 const TONE_CLASSES: Record<ToastTone, string> = {
   success: 'bg-success-soft text-success border-success',
-  error: 'bg-danger-soft text-danger border-danger',
+  error: 'bg-danger-soft text-danger-strong border-danger',
   warning: 'bg-warning-soft text-warning border-warning',
   info: 'bg-info-soft text-info border-info',
 }

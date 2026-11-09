@@ -112,7 +112,7 @@ export function ItemProfileScreen(): React.JSX.Element {
       <div className="flex flex-col gap-4">
         <ScreenTitle>{COPY.inventory.itemProfile}</ScreenTitle>
         <EmptyState title={COPY.inventory.itemUnknown} />
-        <Link to="/inventory" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700">
+        <Link to="/inventory" className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400">
           {COPY.inventory.title}
         </Link>
       </div>
@@ -247,7 +247,7 @@ function StockPanel({ kind, itemId, unit }: { kind: PanelKind; itemId: string; u
         ))}
       </div>
       {choiceError === null ? null : (
-        <p role="alert" className="text-xs font-semibold text-danger">
+        <p role="alert" className="text-xs font-semibold text-danger-strong">
           {choiceError}
         </p>
       )}

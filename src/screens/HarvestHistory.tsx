@@ -60,7 +60,7 @@ export function HarvestHistoryScreen(): React.JSX.Element {
           return (
             <Link
               to={`/cycles/${encodeURIComponent(cycle.id)}`}
-              className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700 hover:underline"
+              className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400 hover:underline"
             >
               <Bdi>{cycle.batch_id ?? COPY.cycle.batchPending}</Bdi>
             </Link>

@@ -122,7 +122,7 @@ export function NumberField({
           value={value}
           aria-invalid={shownError !== null}
           aria-describedby={shownError !== null ? errorId : undefined}
-          className={`min-h-[var(--size-touch)] w-full rounded-[var(--radius-field)] border border-line bg-surface-2 px-3 py-2 text-end text-base tabular-nums text-ink disabled:bg-brand-50 ${
+          className={`min-h-[var(--size-touch)] w-full rounded-[var(--radius-field)] border border-line bg-surface-2 px-3 py-2 text-end text-base tabular-nums text-ink disabled:bg-brand-50 disabled:text-brand-900/50${
             unit === null ? '' : 'pe-12'
           }`}
           onChange={(event) => onValueChange(sanitizeNumber(mode, event.target.value))}

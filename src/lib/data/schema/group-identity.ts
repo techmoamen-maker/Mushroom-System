@@ -4,6 +4,8 @@ export interface UserDoc extends StoredFields {
   name: string
   role: UserRole
   pin_hash: string | null
+  /** Optional: rows seeded before the first-login prompt have no stamp yet. */
+  pin_changed_at?: string | null
   is_active: boolean
   last_login_at: string | null
   failed_attempts: number

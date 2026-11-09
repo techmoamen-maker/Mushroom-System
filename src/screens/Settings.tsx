@@ -131,6 +131,7 @@ export function SettingsScreen(): React.JSX.Element {
       // Neither PIN stays in memory: the server hashed them and the screen has no reason to keep them.
       setCurrentPin('')
       setNewPin('')
+      session.markPinChanged()
     }
   }
 
@@ -222,7 +223,7 @@ export function SettingsScreen(): React.JSX.Element {
               type="button"
               aria-pressed={limitsDraft.ownerNoLimit}
               onClick={() => setLimitOverrides((existing) => ({ ...existing, ownerNoLimit: !existing.ownerNoLimit }))}
-              className="min-h-[var(--size-touch)] self-start rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-brand-700"
+              className="min-h-[var(--size-touch)] self-start rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-gold-400"
             >
               {COPY.settings.noLimit}
             </button>

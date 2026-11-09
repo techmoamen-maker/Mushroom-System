@@ -202,7 +202,7 @@ const HarvestRowCard = memo(function HarvestRowCard({
             ))}
           </div>
           {errors?.wasteCategory === undefined ? null : (
-            <p role="alert" className="text-xs font-semibold text-danger">
+            <p role="alert" className="text-xs font-semibold text-danger-strong">
               {errors.wasteCategory}
             </p>
           )}
@@ -362,7 +362,7 @@ export function HarvestScreen(): React.JSX.Element {
         <EmptyState title={COPY.harvest.noCropping} />
         <Link
           to="/harvest/history"
-          className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-brand-700"
+          className="inline-flex min-h-[var(--size-touch)] items-center font-semibold text-gold-400"
         >
           {COPY.harvest.history}
         </Link>
@@ -376,7 +376,7 @@ export function HarvestScreen(): React.JSX.Element {
         <ScreenTitle subtitle={snapshot.reachable ? null : COPY.harvest.offlineSaved}>{COPY.harvest.title}</ScreenTitle>
         <Link
           to="/harvest/history"
-          className="inline-flex min-h-[var(--size-touch)] items-center gap-2 font-semibold text-brand-700"
+          className="inline-flex min-h-[var(--size-touch)] items-center gap-2 font-semibold text-gold-400"
         >
           <History size={18} aria-hidden="true" />
           {COPY.harvest.history}
@@ -400,7 +400,7 @@ export function HarvestScreen(): React.JSX.Element {
           ))}
         </div>
         {sheetErrors.cycleId === undefined ? null : (
-          <p role="alert" className="text-xs font-semibold text-danger">
+          <p role="alert" className="text-xs font-semibold text-danger-strong">
             {sheetErrors.cycleId}
           </p>
         )}
@@ -416,7 +416,7 @@ export function HarvestScreen(): React.JSX.Element {
       </Card>
 
       {sheetErrors.rows === undefined ? null : (
-        <p role="alert" className="text-sm font-semibold text-danger">
+        <p role="alert" className="text-sm font-semibold text-danger-strong">
           {sheetErrors.rows}
         </p>
       )}

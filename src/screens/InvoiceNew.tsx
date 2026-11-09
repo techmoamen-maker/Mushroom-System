@@ -397,7 +397,7 @@ export function InvoiceNewScreen(): React.JSX.Element {
           ) : null}
         </div>
         {errors.lines === undefined ? null : (
-          <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger">
+          <p role="alert" aria-live="assertive" className="text-sm font-semibold text-danger-strong">
             {errors.lines}
           </p>
         )}

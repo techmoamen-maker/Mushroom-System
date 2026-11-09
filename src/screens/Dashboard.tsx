@@ -128,7 +128,7 @@ export function DashboardScreen(): React.JSX.Element {
                 <Bdi className="text-xs text-ink-3">{cropping.code}</Bdi>
                 <Link
                   to={croppingBatch === null ? '/harvest' : `/harvest?batch=${encodeURIComponent(croppingBatch)}`}
-                  className="inline-flex min-h-[var(--size-touch)] items-center rounded-[var(--radius-field)] px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+                  className="inline-flex min-h-[var(--size-touch)] items-center rounded-[var(--radius-field)] px-2 text-xs font-semibold text-gold-400 hover:bg-ink/10"
                 >
                   {COPY.harvest.title}
                 </Link>

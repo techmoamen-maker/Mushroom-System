@@ -33,7 +33,10 @@ async function unlock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   for (const digit of '[PIN_USER_1_redacted]') {
     await user.click(screen.getByRole('button', { name: digit }))
   }
-  await user.click(screen.getByRole('button', { name: COPY.lock.enter }))
+  // The fourth digit submits on its own; wait for the lock screen to drop out.
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: COPY.lock.enter })).toBeNull()
+  })
 }
 
 describe('F1 — shell boot', () => {

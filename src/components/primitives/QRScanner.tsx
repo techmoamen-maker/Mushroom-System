@@ -160,7 +160,7 @@ export function QRScanner({
       ) : null}
 
       {message === null ? null : (
-        <p role="status" className="rounded-[var(--radius-field)] bg-warning-soft px-3 py-2 text-xs font-semibold text-brand-900">
+        <p role="status" className="rounded-[var(--radius-field)] bg-warning-soft px-3 py-2 text-xs font-semibold text-warning-strong">
           {message}
         </p>
       )}

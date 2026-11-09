@@ -29,6 +29,8 @@ export interface LockUser {
   id: string
   name: string
   color: string
+  /** The functional role drives the FE-3 card grid; `unknown` hides the tag. */
+  role: string
 }
 
 /**
@@ -44,11 +46,26 @@ export interface SessionUser {
   name: string
   role: SessionRole
   permissions: string[]
+  /** Server-derived: false until this user has chosen a PIN at least once. */
+  pinChanged: boolean
 }
 
-export function toSessionUser(raw: { id: string; name: string; role: string; permissions: string[] }): SessionUser {
+export function toSessionUser(raw: {
+  id: string
+  name: string
+  role: string
+  permissions: string[]
+  pin_changed?: boolean
+}): SessionUser {
   const known = USER_ROLES.find((role) => role === raw.role)
-  return { id: raw.id, name: raw.name, role: known ?? 'unknown', permissions: raw.permissions }
+  return {
+    id: raw.id,
+    name: raw.name,
+    role: known ?? 'unknown',
+    permissions: raw.permissions,
+    // Absent only on older fixtures/servers: assume changed so a missing flag never nags.
+    pinChanged: raw.pin_changed !== false,
+  }
 }
 
 export interface DashboardKpis {

@@ -6,9 +6,9 @@ type Size = 'default' | 'key'
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-200',
-  secondary: 'bg-surface-2 text-brand-700 border border-line hover:bg-brand-50',
-  danger: 'bg-danger text-white hover:bg-danger disabled:bg-danger-soft',
-  ghost: 'bg-transparent text-ink-2 hover:bg-brand-50',
+  secondary: 'bg-surface-2 text-ink border border-line hover:bg-ink/10',
+  danger: 'bg-danger text-white hover:bg-danger disabled:bg-danger-soft disabled:text-danger-strong',
+  ghost: 'bg-transparent text-ink-2 hover:bg-ink/10',
 }
 
 const SIZES: Record<Size, string> = {
@@ -65,7 +65,7 @@ export function IconButton({
     <button
       type="button"
       aria-label={label}
-      className={`inline-flex size-[var(--size-touch)] items-center justify-center rounded-[var(--radius-field)] text-ink-2 hover:bg-brand-50 ${className}`}
+      className={`inline-flex size-[var(--size-touch)] items-center justify-center rounded-[var(--radius-field)] text-ink-2 hover:bg-ink/10 ${className}`}
       {...rest}
     >
       {icon}

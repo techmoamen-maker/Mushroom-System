@@ -23,7 +23,7 @@ export function PhaseControl({
     <section aria-label={COPY.chamber.phaseAdvance} className="flex flex-col gap-2">
       <p className="text-sm text-ink-2">
         {`${COPY.cycle.phaseCurrent}: `}
-        <span className="font-semibold text-brand-700">{COPY.phases[phase]}</span>
+        <span className="font-semibold text-gold-400">{COPY.phases[phase]}</span>
       </p>
       <div className="flex flex-wrap gap-2">
         {CYCLE_PHASES.filter((candidate) => candidate !== 'closed').map((candidate) => {

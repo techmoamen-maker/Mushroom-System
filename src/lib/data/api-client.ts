@@ -125,12 +125,12 @@ export class ApiClient {
   async login(userId: string, pin: string): Promise<{
     token: string
     expires_at: string
-    user: { id: string; name: string; role: string; permissions: string[] }
+    user: { id: string; name: string; role: string; permissions: string[]; pin_changed?: boolean }
   }> {
     const body = await this.post<ApiEnvelope<{
       token: string
       expires_at: string
-      user: { id: string; name: string; role: string; permissions: string[] }
+      user: { id: string; name: string; role: string; permissions: string[]; pin_changed?: boolean }
     }>>('/auth/login', { user_id: userId, pin })
     this.token = body.data.token
     return body.data

@@ -25,7 +25,7 @@ export function AppUpdatePrompt(): React.JSX.Element | null {
   return (
     <div
       role="status"
-      className="fixed inset-x-3 top-3 z-50 flex items-center justify-between gap-3 rounded-2xl bg-brand-900/95 px-4 py-2 text-sm text-brand-50 shadow-lg backdrop-blur"
+      className="fixed inset-x-3 top-3 z-50 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 border border-gold-500/40 px-4 py-2 text-sm text-ink shadow-lg backdrop-blur"
     >
       <span className="leading-snug">{COPY.app.updateAvailable}</span>
       <button

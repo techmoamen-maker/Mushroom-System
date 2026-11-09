@@ -8,7 +8,7 @@ type Tone = 'neutral' | 'positive' | 'negative'
 const VALUE_TONES: Record<Tone, string> = {
   neutral: 'text-ink',
   positive: 'text-success',
-  negative: 'text-danger',
+  negative: 'text-danger-strong',
 }
 
 /**

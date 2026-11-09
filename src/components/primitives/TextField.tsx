@@ -19,7 +19,7 @@ interface BaseProps {
 }
 
 const INPUT_CLASSES =
-  'min-h-[var(--size-touch)] w-full rounded-[var(--radius-field)] border border-line bg-surface-2 px-3 py-2 text-base text-ink disabled:bg-brand-50'
+  'min-h-[var(--size-touch)] w-full rounded-[var(--radius-field)] border border-line bg-surface-2 px-3 py-2 text-base text-ink disabled:bg-brand-50 disabled:text-brand-900/50'
 
 function describedBy(id: string, message: string | null): string | undefined {
   return message === null || message === '' ? undefined : `${id}-error`

@@ -36,6 +36,7 @@ const userValidator = v.object({
   name: v.string(),
   role: v.string(),
   permissions: v.array(v.string()),
+  pin_changed: v.boolean(),
 })
 
 const serializedErrorValidator = v.object({
@@ -70,6 +71,7 @@ interface PublicUser {
   name: string
   role: string
   permissions: string[]
+  pin_changed: boolean
 }
 
 type LoginOutcome =

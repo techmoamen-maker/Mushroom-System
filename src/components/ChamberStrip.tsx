@@ -38,7 +38,7 @@ export function ChamberStrip({
         <li key={chamber.id}>
           <Link
             to={`/chambers/${encodeURIComponent(chamber.code)}`}
-            className="flex min-h-[var(--size-touch)] items-center gap-2 rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-ink hover:bg-brand-50"
+            className="flex min-h-[var(--size-touch)] items-center gap-2 rounded-[var(--radius-chip)] border border-line bg-surface-2 px-3 text-xs font-semibold text-ink hover:bg-ink/10"
           >
             <ChamberDot state={state} />
             <Bdi>{chamber.code}</Bdi>

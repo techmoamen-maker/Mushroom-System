@@ -23,7 +23,7 @@ export function ReportRange({ id, from, to, onRangeChange }: ReportRangeProps): 
   return (
     <section aria-label={COPY.reports.period} className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface-2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-brand-700">{COPY.reports.period}</h2>
+        <h2 className="text-sm font-semibold text-ink">{COPY.reports.period}</h2>
         <Bdi className="text-xs text-ink-3">{`${from} → ${to}`}</Bdi>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

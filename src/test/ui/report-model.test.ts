@@ -137,9 +137,10 @@ describe('the performance figures (§4.22)', () => {
     expect(isBeInputMissing(cyclePerformancePayload({ be_bp: null, be_reason: 'BE_INPUT_MISSING' }))).toBe(true)
   })
 
-  it('names the endpoint each card is answering, so the screen can cite its source', () => {
-    expect(REPORT_SOURCES.pl).toBe('GET /cycles/:id/report/pl')
-    expect(REPORT_SOURCES.performance).toBe('GET /cycles/:id/report/performance')
+  it('describes each card in plain Arabic — never a dev endpoint path', () => {
+    expect(REPORT_SOURCES.pl).not.toMatch(/GET \//)
+    expect(REPORT_SOURCES.pl).toBe('أرقام الدورة من قائمة الأرباح والخسائر')
+    expect(REPORT_SOURCES.performance).toBe('كفاءة الدورة ومركز الملاعبة')
   })
 })
 

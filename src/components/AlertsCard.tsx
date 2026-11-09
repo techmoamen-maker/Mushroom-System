@@ -51,7 +51,7 @@ function AlertRow({ alert, code }: { alert: EnvAlert; code: string | null }): Re
       {link === null ? null : (
         <Link
           to={link.to}
-          className="inline-flex min-h-[var(--size-touch)] items-center rounded-[var(--radius-field)] px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+          className="inline-flex min-h-[var(--size-touch)] items-center rounded-[var(--radius-field)] px-2 text-xs font-semibold text-gold-400 hover:bg-ink/10"
         >
           {link.cta}
         </Link>

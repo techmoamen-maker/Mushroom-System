@@ -13,7 +13,7 @@ interface LoginBody {
   data: {
     token: string
     expires_at: string
-    user: { id: string; name: string; role: string; permissions: string[] }
+    user: { id: string; name: string; role: string; permissions: string[]; pin_changed?: boolean }
   }
 }
 
@@ -95,14 +95,13 @@ afterEach(async () => {
 })
 
 describe('P2 auth — lock-screen and login', () => {
-  it('GET /auth/users returns id/name/colour only, never roles or hashes', async () => {
+  it('GET /auth/users returns id/name/colour/functional-role, never hashes', async () => {
     const res = await fetch(`${baseUrl}/api/auth/users`)
     expect(res.status).toBe(200)
     const body = await json<{ data: Array<Record<string, unknown>>; refresh_hint_ms: number }>(res)
     expect(body.data).toHaveLength(2)
-    expect(body.data[0]).toEqual({ id: '1', name: 'الإدارة العامة (مؤمن)', color: '8B5CF6' })
+    expect(body.data[0]).toEqual({ id: '1', name: 'الإدارة العامة (مؤمن)', color: '8B5CF6', role: 'owner' })
     expect(JSON.stringify(body)).not.toContain('pin_hash')
-    expect(JSON.stringify(body)).not.toContain('owner')
     expect(body.refresh_hint_ms).toBe(30_000)
   })
 
@@ -248,5 +247,30 @@ describe('P2 auth — lock-screen and login', () => {
     expect(changed.status).toBe(204)
     expect((await login('4', '[PIN_USER_4_redacted]')).status).toBe(401)
     expect((await login('4', '1111')).status).toBe(200)
+  })
+
+  it('stamps pin_changed_at on rotation and reports pin_changed from the stored row', async () => {
+    const first = await json<LoginBody>(await login('4', '[PIN_USER_4_redacted]'))
+    expect(first.data.user.pin_changed).toBe(false)
+
+    const changed = await fetch(`${baseUrl}/api/auth/pin`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${first.data.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ current_pin: '[PIN_USER_4_redacted]', new_pin: '4321' }),
+    })
+    expect(changed.status).toBe(204)
+
+    const row = await repo.get('users', '4')
+    expect(typeof row?.['pin_changed_at']).toBe('string')
+
+    const second = await json<LoginBody>(await login('4', '4321'))
+    expect(second.data.user.pin_changed).toBe(true)
+
+    // The session endpoint derives the same flag from the users row, not from the token.
+    const session = await fetch(`${baseUrl}/api/auth/session`, {
+      headers: { authorization: `Bearer ${first.data.token}` },
+    })
+    expect(session.status).toBe(200)
+    expect((await json<{ data: { user: { pin_changed: boolean } } }>(session)).data.user.pin_changed).toBe(true)
   })
 })
