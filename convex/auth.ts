@@ -26,6 +26,7 @@ const userValidator = v.object({
   name: v.string(),
   role: roleValidator,
   permissions: v.array(v.string()),
+  pin_changed: v.boolean(),
 })
 
 const serializedErrorValidator = v.object({
@@ -52,6 +53,7 @@ function publicUser(doc: Record<string, unknown>): {
   name: string
   role: UserRole
   permissions: string[]
+  pin_changed: boolean
 } {
   const role = doc['role'] as UserRole
   return {
@@ -59,6 +61,8 @@ function publicUser(doc: Record<string, unknown>): {
     name: String(doc['name']),
     role,
     permissions: [...permissionsFor(role)],
+    // Server-derived only: a client cannot claim it changed the PIN.
+    pin_changed: typeof doc['pin_changed_at'] === 'string' && doc['pin_changed_at'] !== '',
   }
 }
 
@@ -66,7 +70,7 @@ export const authenticate = internalQuery({
   args: { token: v.string() },
   returns: authResultValidator,
   handler: async (ctx, args): Promise<Result<{
-    user: { id: string; name: string; role: UserRole; permissions: string[] }
+    user: { id: string; name: string; role: UserRole; permissions: string[]; pin_changed: boolean }
     sessionId: string
     expiresAt: string
   }>> => {
@@ -123,9 +127,17 @@ export const getUserPinHash = internalQuery({
   },
 })
 
+/**
+ * FE-3 role grid: the lock screen needs the functional role so cards can be
+ * grouped (management first, then supervisor, then the operator). The role is
+ * already public knowledge — the card labels say it in plain Arabic — while the
+ * PIN remains a scrypt hash that never leaves the table.
+ */
 export const listLockUsers = internalQuery({
   args: {},
-  returns: v.array(v.object({ id: v.string(), name: v.string(), color: v.string() })),
+  returns: v.array(
+    v.object({ id: v.string(), name: v.string(), color: v.string(), role: v.string() }),
+  ),
   handler: async (ctx) => {
     const db = genericDb(ctx)
     const rows = (await db
@@ -136,6 +148,7 @@ export const listLockUsers = internalQuery({
       id: String(user['id']),
       name: String(user['name']),
       color: String(user['color'] ?? '#0f766e'),
+      role: String(user['role'] ?? 'unknown'),
     }))
   },
 })
@@ -512,6 +525,7 @@ export const applyPinChange = internalMutation({
     }
     await db.patch('users', row.docId, {
       pin_hash: args.pinHash,
+      pin_changed_at: args.at,
       failed_attempts: 0,
       locked_until: null,
       updated_at: args.at,

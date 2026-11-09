@@ -65,6 +65,7 @@ const ReportChambersScreen = lazy(() =>
 const ReportWasteScreen = lazy(() => import('@/src/screens/ReportWaste').then((m) => ({ default: m.ReportWasteScreen })))
 const UsersScreen = lazy(() => import('@/src/screens/Users').then((m) => ({ default: m.UsersScreen })))
 const SettingsScreen = lazy(() => import('@/src/screens/Settings').then((m) => ({ default: m.SettingsScreen })))
+const ChangePinScreen = lazy(() => import('@/src/screens/ChangePin').then((m) => ({ default: m.ChangePinScreen })))
 const AiDiagnoseScreen = lazy(() => import('@/src/screens/AiDiagnose').then((m) => ({ default: m.AiDiagnoseScreen })))
 const ScanScreen = lazy(() => import('@/src/screens/Scan').then((m) => ({ default: m.ScanScreen })))
 // One chunk for both sticker shells: they are the same promise about a code.
@@ -323,6 +324,14 @@ export function App(): React.JSX.Element {
                 <Guarded permission="users.manage">
                   <UsersScreen />
                 </Guarded>
+              }
+            />
+            <Route
+              path="/change-pin"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <ChangePinScreen />
+                </Suspense>
               }
             />
             <Route

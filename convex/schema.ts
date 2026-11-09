@@ -39,6 +39,12 @@ export default defineSchema({
     name: v.string(),
     role: enumOf('owner', 'supervisor', 'harvesting_lead', 'storekeeper', 'accountant'),
     pin_hash: nullable(v.string()),
+    // When the user last chose a PIN. `null` on an existing row is the first-login
+    // prompt trigger: the PIN may predate the update, and nothing forces a rotation
+    // until the user accepts the prompt (non-blocking by product decision).
+    // Optional so rows that predate the prompt remain valid; `null`/absent both
+    // mean "not changed yet". New writes always set it on rotation.
+    pin_changed_at: v.optional(nullable(v.string())),
     is_active: v.boolean(),
     last_login_at: nullable(v.string()),
     failed_attempts: v.number(),

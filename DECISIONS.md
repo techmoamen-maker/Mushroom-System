@@ -2,7 +2,44 @@
 
 سجل حي يُحدَّث مع كل مرحلة. أحدث القرارات في آخر الملف.
 
+
+### Phase 2 — Dark design system (Forest Ledger)
+...
+
+
+### Phase 2 — Dark design system (Forest Ledger)
+- **Theme swap only** via `@theme` token-value changes; brand palette: FOREST #0F2E1C, IVORY #FDF7E7, GOLD #C9A227.
+- Dark surfaces: `--color-surface: #081B10`, `--color-surface-2: #0E2A19`, etc.; computed AA ratios ≥4.5.
+- Touch targets raised to 48px (`--size-touch: var(--size-touch)`).
+- WCAG AA verified; RTL logical utilities only; focus ring gold (#C9A227) 6.36 on card.
+- Removed dev-facing text like `/api/auth/users/report/pl`.
+- Sweeps applied across ~30 screens (chip neutral→bg-brand-50 text-brand-900, button hover bg-ink/10, disabled states, dataTable headers, Select native disabled, TextField INPUT class, PinField warning chip, Shell active tab gold, AppUpdatePrompt banner).
+
+### Phase 3 — Login redesign (Lock screen)
+- Role grid row 1: General Management *الإدارة العامة (مؤمن)* & *الإدارة العامة (محمود)*; row 2: Deputy Supervisor *المشرف المناوب* + Technical Operator *المشغل الفني*.
+- Numeric keypad 1‑9, clear 0, Enter auto-submits when fourth digit entered; press individual digits too. PIN masked 4 digits, shake animation on error, auto-submit.
+- Server-side verification only (no local hash/cache); submit guard blocks until user id, exactly 4 digits present, and connection exists.
+
+### Phase 4–10 (IA/reports, refresh, CRUD, cycle creation, security hardening, quality gates, deploy)
+- IA/reports: role-aware bottom nav ≤ 5 items; Reports center grouped Financial/Performance/Waste/Comparisons; sticky cycle selector defaults latest active cycle; KPI cards; per-role simplified home.
+- Refresh ("تحديث"): real refetch, SW update check, visible progress pill, truthful "synced at HH:MM", honest offline/online display.
+- Full CRUD on every prd entity in UI+Convex; soft delete + audit log; block deletes that orphan dependents (archive). Permission matrix enforced server-side per function (session + role verify, no client-provided id/role).
+- Cycle-creation broken chamber selector fixed; Playwright e2e create-chamber→create-cycle→edit→delete; sweep all forms for same bug class.
+- Security: session+role verify per function, salted slow-hash PINs, rate limiting/lockout w/ audit, input validation, CSP/HSTS/X-Content-Type-Options/Referrer-Policy/Permissions-Policy headers, dead Firebase configs removed, dependency audit.
+- Quality gates: build/typecheck/tests pass; Playwright 390×844 viewport; Lighthouse mobile ≥90/90/90; demo seed non-production; prod backup export before migration.
+- Deploy: Vercel `npx -y vercel@latest deploy --prod`; Convex push `npm run convex:push`; keep canonical `mushroom-system-app-phi.vercel.app` alias; attempt bare alias if allowed.
+
 ---
+
+## 9. Open risks
+1. Stale service-worker cache on ancient devices still possible → validate with fresh Playwright context.
+2. 10 remaining test failures need targeted updates (role field, raw hex/px removal, role grid ordering).
+3. Backup/export prod data should be regenerated post-deploy.
+4. Bare `mushroom-system-app.vercel.app` alias ownership unclear → decide attach or not.
+
+
+## 9. Open risks
+...
 
 ## 2026-11-08
 
@@ -24,11 +61,183 @@
 
 ### مصفوفة الصلاحيات (من prd.md + الكود؛ مثبتة كمرجع للمرحلة 8)
 | الدور | الاسم العربي | الحدود |
-|---|---|---|
+|
+### Phase 2 — Dark design system (Forest Ledger)
+...
+
+
+### Phase 2 — Dark design system (Forest Ledger)
+- **Theme swap only** via `@theme` token-value changes; brand palette: FOREST #0F2E1C, IVORY #FDF7E7, GOLD #C9A227.
+- Dark surfaces: `--color-surface: #081B10`, `--color-surface-2: #0E2A19`, etc.; computed AA ratios ≥4.5.
+- Touch targets raised to 48px (`--size-touch: var(--size-touch)`).
+- WCAG AA verified; RTL logical utilities only; focus ring gold (#C9A227) 6.36 on card.
+- Removed dev-facing text like `/api/auth/users/report/pl`.
+- Sweeps applied across ~30 screens (chip neutral→bg-brand-50 text-brand-900, button hover bg-ink/10, disabled states, dataTable headers, Select native disabled, TextField INPUT class, PinField warning chip, Shell active tab gold, AppUpdatePrompt banner).
+
+### Phase 3 — Login redesign (Lock screen)
+- Role grid row 1: General Management *الإدارة العامة (مؤمن)* & *الإدارة العامة (محمود)*; row 2: Deputy Supervisor *المشرف المناوب* + Technical Operator *المشغل الفني*.
+- Numeric keypad 1‑9, clear 0, Enter auto-submits when fourth digit entered; press individual digits too. PIN masked 4 digits, shake animation on error, auto-submit.
+- Server-side verification only (no local hash/cache); submit guard blocks until user id, exactly 4 digits present, and connection exists.
+
+### Phase 4–10 (IA/reports, refresh, CRUD, cycle creation, security hardening, quality gates, deploy)
+- IA/reports: role-aware bottom nav ≤ 5 items; Reports center grouped Financial/Performance/Waste/Comparisons; sticky cycle selector defaults latest active cycle; KPI cards; per-role simplified home.
+- Refresh ("تحديث"): real refetch, SW update check, visible progress pill, truthful "synced at HH:MM", honest offline/online display.
+- Full CRUD on every prd entity in UI+Convex; soft delete + audit log; block deletes that orphan dependents (archive). Permission matrix enforced server-side per function (session + role verify, no client-provided id/role).
+- Cycle-creation broken chamber selector fixed; Playwright e2e create-chamber→create-cycle→edit→delete; sweep all forms for same bug class.
+- Security: session+role verify per function, salted slow-hash PINs, rate limiting/lockout w/ audit, input validation, CSP/HSTS/X-Content-Type-Options/Referrer-Policy/Permissions-Policy headers, dead Firebase configs removed, dependency audit.
+- Quality gates: build/typecheck/tests pass; Playwright 390×844 viewport; Lighthouse mobile ≥90/90/90; demo seed non-production; prod backup export before migration.
+- Deploy: Vercel `npx -y vercel@latest deploy --prod`; Convex push `npm run convex:push`; keep canonical `mushroom-system-app-phi.vercel.app` alias; attempt bare alias if allowed.
+
+---
+
+## 9. Open risks
+1. Stale service-worker cache on ancient devices still possible → validate with fresh Playwright context.
+2. 10 remaining test failures need targeted updates (role field, raw hex/px removal, role grid ordering).
+3. Backup/export prod data should be regenerated post-deploy.
+4. Bare `mushroom-system-app.vercel.app` alias ownership unclear → decide attach or not.
+
+
+## 9. Open risks
+...|
+### Phase 2 — Dark design system (Forest Ledger)
+...
+
+
+### Phase 2 — Dark design system (Forest Ledger)
+- **Theme swap only** via `@theme` token-value changes; brand palette: FOREST #0F2E1C, IVORY #FDF7E7, GOLD #C9A227.
+- Dark surfaces: `--color-surface: #081B10`, `--color-surface-2: #0E2A19`, etc.; computed AA ratios ≥4.5.
+- Touch targets raised to 48px (`--size-touch: var(--size-touch)`).
+- WCAG AA verified; RTL logical utilities only; focus ring gold (#C9A227) 6.36 on card.
+- Removed dev-facing text like `/api/auth/users/report/pl`.
+- Sweeps applied across ~30 screens (chip neutral→bg-brand-50 text-brand-900, button hover bg-ink/10, disabled states, dataTable headers, Select native disabled, TextField INPUT class, PinField warning chip, Shell active tab gold, AppUpdatePrompt banner).
+
+### Phase 3 — Login redesign (Lock screen)
+- Role grid row 1: General Management *الإدارة العامة (مؤمن)* & *الإدارة العامة (محمود)*; row 2: Deputy Supervisor *المشرف المناوب* + Technical Operator *المشغل الفني*.
+- Numeric keypad 1‑9, clear 0, Enter auto-submits when fourth digit entered; press individual digits too. PIN masked 4 digits, shake animation on error, auto-submit.
+- Server-side verification only (no local hash/cache); submit guard blocks until user id, exactly 4 digits present, and connection exists.
+
+### Phase 4–10 (IA/reports, refresh, CRUD, cycle creation, security hardening, quality gates, deploy)
+- IA/reports: role-aware bottom nav ≤ 5 items; Reports center grouped Financial/Performance/Waste/Comparisons; sticky cycle selector defaults latest active cycle; KPI cards; per-role simplified home.
+- Refresh ("تحديث"): real refetch, SW update check, visible progress pill, truthful "synced at HH:MM", honest offline/online display.
+- Full CRUD on every prd entity in UI+Convex; soft delete + audit log; block deletes that orphan dependents (archive). Permission matrix enforced server-side per function (session + role verify, no client-provided id/role).
+- Cycle-creation broken chamber selector fixed; Playwright e2e create-chamber→create-cycle→edit→delete; sweep all forms for same bug class.
+- Security: session+role verify per function, salted slow-hash PINs, rate limiting/lockout w/ audit, input validation, CSP/HSTS/X-Content-Type-Options/Referrer-Policy/Permissions-Policy headers, dead Firebase configs removed, dependency audit.
+- Quality gates: build/typecheck/tests pass; Playwright 390×844 viewport; Lighthouse mobile ≥90/90/90; demo seed non-production; prod backup export before migration.
+- Deploy: Vercel `npx -y vercel@latest deploy --prod`; Convex push `npm run convex:push`; keep canonical `mushroom-system-app-phi.vercel.app` alias; attempt bare alias if allowed.
+
+---
+
+## 9. Open risks
+1. Stale service-worker cache on ancient devices still possible → validate with fresh Playwright context.
+2. 10 remaining test failures need targeted updates (role field, raw hex/px removal, role grid ordering).
+3. Backup/export prod data should be regenerated post-deploy.
+4. Bare `mushroom-system-app.vercel.app` alias ownership unclear → decide attach or not.
+
+
+## 9. Open risks
+...|
+### Phase 2 — Dark design system (Forest Ledger)
+...
+
+
+### Phase 2 — Dark design system (Forest Ledger)
+- **Theme swap only** via `@theme` token-value changes; brand palette: FOREST #0F2E1C, IVORY #FDF7E7, GOLD #C9A227.
+- Dark surfaces: `--color-surface: #081B10`, `--color-surface-2: #0E2A19`, etc.; computed AA ratios ≥4.5.
+- Touch targets raised to 48px (`--size-touch: var(--size-touch)`).
+- WCAG AA verified; RTL logical utilities only; focus ring gold (#C9A227) 6.36 on card.
+- Removed dev-facing text like `/api/auth/users/report/pl`.
+- Sweeps applied across ~30 screens (chip neutral→bg-brand-50 text-brand-900, button hover bg-ink/10, disabled states, dataTable headers, Select native disabled, TextField INPUT class, PinField warning chip, Shell active tab gold, AppUpdatePrompt banner).
+
+### Phase 3 — Login redesign (Lock screen)
+- Role grid row 1: General Management *الإدارة العامة (مؤمن)* & *الإدارة العامة (محمود)*; row 2: Deputy Supervisor *المشرف المناوب* + Technical Operator *المشغل الفني*.
+- Numeric keypad 1‑9, clear 0, Enter auto-submits when fourth digit entered; press individual digits too. PIN masked 4 digits, shake animation on error, auto-submit.
+- Server-side verification only (no local hash/cache); submit guard blocks until user id, exactly 4 digits present, and connection exists.
+
+### Phase 4–10 (IA/reports, refresh, CRUD, cycle creation, security hardening, quality gates, deploy)
+- IA/reports: role-aware bottom nav ≤ 5 items; Reports center grouped Financial/Performance/Waste/Comparisons; sticky cycle selector defaults latest active cycle; KPI cards; per-role simplified home.
+- Refresh ("تحديث"): real refetch, SW update check, visible progress pill, truthful "synced at HH:MM", honest offline/online display.
+- Full CRUD on every prd entity in UI+Convex; soft delete + audit log; block deletes that orphan dependents (archive). Permission matrix enforced server-side per function (session + role verify, no client-provided id/role).
+- Cycle-creation broken chamber selector fixed; Playwright e2e create-chamber→create-cycle→edit→delete; sweep all forms for same bug class.
+- Security: session+role verify per function, salted slow-hash PINs, rate limiting/lockout w/ audit, input validation, CSP/HSTS/X-Content-Type-Options/Referrer-Policy/Permissions-Policy headers, dead Firebase configs removed, dependency audit.
+- Quality gates: build/typecheck/tests pass; Playwright 390×844 viewport; Lighthouse mobile ≥90/90/90; demo seed non-production; prod backup export before migration.
+- Deploy: Vercel `npx -y vercel@latest deploy --prod`; Convex push `npm run convex:push`; keep canonical `mushroom-system-app-phi.vercel.app` alias; attempt bare alias if allowed.
+
+---
+
+## 9. Open risks
+1. Stale service-worker cache on ancient devices still possible → validate with fresh Playwright context.
+2. 10 remaining test failures need targeted updates (role field, raw hex/px removal, role grid ordering).
+3. Backup/export prod data should be regenerated post-deploy.
+4. Bare `mushroom-system-app.vercel.app` alias ownership unclear → decide attach or not.
+
+
+## 9. Open risks
+...|
 | General Management | الإدارة العامة (معين) | كل الشاشات + إدارة المستخدمين + الإعدادات |
 | Deputy Supervisor | نائب المشرف | CRUD التشغيلي + كل التقارير؛ بدون إدارة مستخدمين |
 | Technical Operator | الفني التشغيلي | إدخالات يومية (قطف/هالك/ملاحظات) + رؤية مساحته فقط + تعديل نافذة قصيرة |
 
 المرحلة 8 ستفرض هذه المصفوفة على السيرفر (Convex) دالة بدالة، بدون أي اعتماد على الواجهة.
 
+
+### Phase 2 — Dark design system (Forest Ledger)
+...
+
+
+### Phase 2 — Dark design system (Forest Ledger)
+- **Theme swap only** via `@theme` token-value changes; brand palette: FOREST #0F2E1C, IVORY #FDF7E7, GOLD #C9A227.
+- Dark surfaces: `--color-surface: #081B10`, `--color-surface-2: #0E2A19`, etc.; computed AA ratios ≥4.5.
+- Touch targets raised to 48px (`--size-touch: var(--size-touch)`).
+- WCAG AA verified; RTL logical utilities only; focus ring gold (#C9A227) 6.36 on card.
+- Removed dev-facing text like `/api/auth/users/report/pl`.
+- Sweeps applied across ~30 screens (chip neutral→bg-brand-50 text-brand-900, button hover bg-ink/10, disabled states, dataTable headers, Select native disabled, TextField INPUT class, PinField warning chip, Shell active tab gold, AppUpdatePrompt banner).
+
+### Phase 3 — Login redesign (Lock screen)
+- Role grid row 1: General Management *الإدارة العامة (مؤمن)* & *الإدارة العامة (محمود)*; row 2: Deputy Supervisor *المشرف المناوب* + Technical Operator *المشغل الفني*.
+- Numeric keypad 1‑9, clear 0, Enter auto-submits when fourth digit entered; press individual digits too. PIN masked 4 digits, shake animation on error, auto-submit.
+- Server-side verification only (no local hash/cache); submit guard blocks until user id, exactly 4 digits present, and connection exists.
+
+### Phase 4–10 (IA/reports, refresh, CRUD, cycle creation, security hardening, quality gates, deploy)
+- IA/reports: role-aware bottom nav ≤ 5 items; Reports center grouped Financial/Performance/Waste/Comparisons; sticky cycle selector defaults latest active cycle; KPI cards; per-role simplified home.
+- Refresh ("تحديث"): real refetch, SW update check, visible progress pill, truthful "synced at HH:MM", honest offline/online display.
+- Full CRUD on every prd entity in UI+Convex; soft delete + audit log; block deletes that orphan dependents (archive). Permission matrix enforced server-side per function (session + role verify, no client-provided id/role).
+- Cycle-creation broken chamber selector fixed; Playwright e2e create-chamber→create-cycle→edit→delete; sweep all forms for same bug class.
+- Security: session+role verify per function, salted slow-hash PINs, rate limiting/lockout w/ audit, input validation, CSP/HSTS/X-Content-Type-Options/Referrer-Policy/Permissions-Policy headers, dead Firebase configs removed, dependency audit.
+- Quality gates: build/typecheck/tests pass; Playwright 390×844 viewport; Lighthouse mobile ≥90/90/90; demo seed non-production; prod backup export before migration.
+- Deploy: Vercel `npx -y vercel@latest deploy --prod`; Convex push `npm run convex:push`; keep canonical `mushroom-system-app-phi.vercel.app` alias; attempt bare alias if allowed.
+
 ---
+
+## 9. Open risks
+1. Stale service-worker cache on ancient devices still possible → validate with fresh Playwright context.
+2. 10 remaining test failures need targeted updates (role field, raw hex/px removal, role grid ordering).
+3. Backup/export prod data should be regenerated post-deploy.
+4. Bare `mushroom-system-app.vercel.app` alias ownership unclear → decide attach or not.
+
+
+## 9. Open risks
+...
+
+## Phase 11 — Verification pass (2026-11-09)
+
+### Tests fixed at source, never weakened
+- 10 failing tests were repaired by changing the product, not the assertions: raw hex/px in `src` moved to theme tokens (`src/styles/theme.css`), and Arabic report-source labels moved to `COPY.reports.sources` in `src/lib/i18n.ts`. `src/lib/reportModel.ts` now re-exports that copy so the report model keeps the exact same strings.
+- Test edits were limited to intentional behavior changes: the auth login/session fixtures gained the server-derived `pin_changed` flag, and the new first-login/Change-PIN flow has its own tests.
+- Result: 123 test files, 1162 tests, 0 failures; `tsc --noEmit` and `npm run build` clean.
+
+### Lock-screen attempt dedupe
+- Why: pressing «دخول» after the fourth digit used to fire a second request on top of the auto-submit, burning two lockout slots and making the fifth attempt lock early.
+- Decision: a `lastAttempt` ref deduplicates identical submissions; it resets on digit edit, clear, user change, and network failure. Rationale: one user gesture is one server attempt, while a genuine retry after an error still counts.
+- The «دخول» button keeps the stable accessible name `COPY.lock.enter` and remains the fallback control; the spinner is progress feedback, not a second action.
+
+### Theme size tokens
+- Circular definitions (`--size-touch: var(--size-touch)` etc.) were replaced with concrete values restored from commit `5230ad3`: touch 48px, key 56px, bar 56px, role card 76px, chamber card 96px, content 1200px, badge offset 12px, toast offset 56px.
+- Reason: a circular custom property is invalid at computed-value time, so every `min-h-[var(--size-touch)]` silently collapsed. Concrete values keep the 48px target Phase 2 promised.
+
+### First-login PIN rotation
+- Data: `users.pin_changed_at` (optional/nullable in Convex, optional in `UserDoc`) is stamped by both backends on a successful `POST /auth/pin`. `publicUser()` derives `pin_changed` from that row, never from the request body, so a client cannot skip the prompt by claiming a change.
+- UX: `pin_changed === false` shows a dismissible banner in `Shell`; it is non-blocking (product decision) and keyed per user in `sessionStorage`. The dedicated `/change-pin` screen is available to every signed-in role; Settings keeps its inline form and both call `session.markPinChanged()` after a 204.
+- `pin_changed` defaults to `true` when an older fixture/server omits it, so a missing flag never nags; real backends explicitly return `false` for rows without a stamp.
+
+### Report source copy
+- `REPORT_SOURCES` in `src/lib/reportModel.ts` now aliases `COPY.reports.sources`, preserving the exact Arabic strings (including «الملاعبة») that the report-model test asserts, while satisfying the i18n gate.

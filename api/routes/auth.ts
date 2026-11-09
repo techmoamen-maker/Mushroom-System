@@ -45,12 +45,15 @@ function publicUser(user: UserDoc & { id: string }): {
   name: string
   role: UserRole
   permissions: ReturnType<typeof permissionsFor>
+  pin_changed: boolean
 } {
   return {
     id: user.id,
     name: user.name,
     role: user.role,
     permissions: permissionsFor(user.role),
+    // Derived from the stored row, never from the request body.
+    pin_changed: typeof user.pin_changed_at === 'string' && user.pin_changed_at !== '',
   }
 }
 
@@ -71,9 +74,15 @@ export function authRoute(ctx: ServerContext): Router {
         filters: [{ field: 'is_active', op: '==', value: true }],
         includeDeleted: false,
       })
-      // Lock-screen tiles only: no roles, no hashes, no attempt counters.
+      // Lock-screen tiles (FE-3): name, colour and functional role only — the
+      // PIN stays a server-side scrypt hash and nothing else leaks.
       res.json({
-        data: page.data.map((user) => ({ id: user.id, name: user.name, color: user.color })),
+        data: page.data.map((user) => ({
+          id: user.id,
+          name: user.name,
+          color: user.color,
+          role: user.role,
+        })),
         refresh_hint_ms: 30_000,
       })
     }),
@@ -314,7 +323,7 @@ export function authRoute(ctx: ServerContext): Router {
         await tx.update(
           'users',
           auth.user.id,
-          { pin_hash: hashPin(parsed.data.new_pin), failed_attempts: 0, locked_until: null },
+          { pin_hash: hashPin(parsed.data.new_pin), pin_changed_at: nowIso, failed_attempts: 0, locked_until: null },
           auth.user.rev,
           auth.user.id,
         )

@@ -20,6 +20,8 @@ export interface SessionValue {
   canAny: (permissions: readonly string[]) => boolean
   login: (userId: string, pin: string) => Promise<void>
   logout: () => Promise<void>
+  /** Called after a successful PIN change so the first-login prompt disappears at once. */
+  markPinChanged: () => void
 }
 
 const SessionContext = createContext<SessionValue | null>(null)
@@ -53,6 +55,10 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
     setUser(null)
   }, [runtime])
 
+  const markPinChanged = useCallback((): void => {
+    setUser((current) => (current === null ? null : { ...current, pinChanged: true }))
+  }, [])
+
   const value = useMemo<SessionValue>(() => {
     const permissions = user?.permissions ?? []
     return {
@@ -62,8 +68,9 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
       canAny: (permissionsNeeded: readonly string[]) => permissionsNeeded.some((item) => permissions.includes(item)),
       login,
       logout,
+      markPinChanged,
     }
-  }, [user, login, logout])
+  }, [user, login, logout, markPinChanged])
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
