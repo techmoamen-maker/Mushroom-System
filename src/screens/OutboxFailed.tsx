@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { COPY, collectionLabel, outboxOpLabel } from '@/src/lib/i18n'
+import { COPY, collectionLabel, errorCodeLabel, outboxOpLabel } from '@/src/lib/i18n'
 import { Bdi } from '@/src/components/Bdi'
 import { getRuntime } from '@/src/hooks/runtime'
 import { useSyncSnapshot } from '@/src/hooks/useSyncState'
@@ -28,7 +28,7 @@ function RowCard({ row }: { row: OutboxRow }): React.JSX.Element | null {
         <Chip tone="danger">{outboxOpLabel(row.op)}</Chip>
         <span className="text-sm font-semibold text-ink">{collectionLabel(row.collection)}</span>
         <Bdi className="text-xs text-ink-3">{row.doc_id}</Bdi>
-        <Bdi className="ms-auto text-xs text-ink-3">{row.error_code ?? '—'}</Bdi>
+        <span className="ms-auto text-xs text-ink-3">{errorCodeLabel(row.error_code)}</span>
       </div>
       <p className="text-sm text-ink-2">{row.error_message ?? COPY.states.errorGeneric}</p>
       {row.attempts > 0 ? (

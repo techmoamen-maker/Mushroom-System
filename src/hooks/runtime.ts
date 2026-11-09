@@ -219,7 +219,10 @@ export class Runtime {
    * twice (PLAN §12 risk 1).
    */
   async submitWrite(input: WriteInput): Promise<WriteResult> {
-    if (await hasPendingWrite(this.db, input.collection, input.docId)) {
+    // A second *create* while one is unsent is refused, not queued twice
+    // (PLAN §12 risk 1). Update/delete instead coalesce onto the pending row
+    // inside `enqueueWrite`, so edit-then-delete needs no waiting or retry.
+    if (input.op === 'create' && (await hasPendingWrite(this.db, input.collection, input.docId))) {
       return { queued: false, duplicate: true, message: null }
     }
     await enqueueWrite(this.db, {

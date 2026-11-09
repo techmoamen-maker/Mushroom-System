@@ -85,7 +85,8 @@ describe('the rejected-writes screen', () => {
     renderWithProviders(<OutboxFailedScreen />)
 
     expect(await screen.findByText('GH01-E-14')).toBeInTheDocument()
-    expect(screen.getByText('VALIDATION_FAILED')).toBeInTheDocument()
+    expect(screen.getByText('البيانات المدخلة غير صحيحة')).toBeInTheDocument()
+    expect(screen.queryByText('VALIDATION_FAILED')).not.toBeInTheDocument()
     expect(screen.getByText('المبلغ لازم يكون رقم صحيح')).toBeInTheDocument()
     expect(screen.getByText(`${COPY.sync.attempts}: 3`)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: COPY.nav.failedWrites })).toBeInTheDocument()

@@ -29,7 +29,7 @@ const CLOCK_READERS: Record<string, number> = {
   'api/lib/repo/memory.ts': 1,
   'api/lib/repo/sqlite.ts': 1,
   'src/lib/data/api-client.ts': 1,
-  'src/lib/data/outbox.ts': 3,
+  'src/lib/data/outbox.ts': 4,
 }
 
 const SCANNED_DIRS = ['api', 'src/lib/data']

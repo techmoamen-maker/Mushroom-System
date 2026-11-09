@@ -76,28 +76,112 @@ export interface EnqueueInput {
 /**
  * Writes the optimistic cache row and the durable outbox row together.
  * The idempotency key is generated once and reused by every retry.
+ *
+ * Coalescing (edit-then-delete works on the first try): a second write for a
+ * record that already has an unsent change is folded into that pending row
+ * instead of being refused or stacked:
+ * - pending update + new delete → drop the update, enqueue the delete with the
+ *   original `if_match` and rollback snapshot;
+ * - pending update + new update → replace the payload, keep originals;
+ * - pending create + new update → merge the payload into the create;
+ * - pending create + new delete → drop both (the record never existed remotely).
+ *
+ * The optimistic cache also preserves the cached `rev` on update/create, so a
+ * later delete enqueued with no `ifMatch` still carries the server revision.
  */
 export async function enqueueWrite(db: MushroomDb, input: EnqueueInput): Promise<OutboxRow> {
+  const key = recordKey(input.collection, input.docId)
   const base = await readRecord(db, input.collection, input.docId)
-  const idempotencyKey = input.idempotencyKey ?? newKey()
-  const row: OutboxRow = {
-    id: idempotencyKey,
-    collection: input.collection,
-    op: input.op,
-    doc_id: input.docId,
-    payload: input.payload,
-    if_match: input.ifMatch ?? null,
-    idempotency_key: idempotencyKey,
-    base_doc: base,
-    attempts: 0,
-    next_retry_at: 0,
-    state: 'pending',
-    error_code: null,
-    error_message: null,
-  }
-  await db.transaction('rw', db.docs, db.outbox, async () => {
+  const baseRev = typeof base?.['rev'] === 'number' ? (base['rev'] as number) : null
+
+  return db.transaction('rw', db.docs, db.outbox, async () => {
+    const existing = await db.docs.get(key)
+    const pending = (await db.outbox
+      .where('collection')
+      .equals(input.collection)
+      .filter((row) => row.doc_id === input.docId && row.state === 'pending')
+      .toArray())[0]
+    if (pending !== undefined && pending.seq !== undefined) {
+      if (pending.op === 'delete') {
+        // A delete is already queued; nothing more to do.
+        return pending
+      }
+      if (pending.op === 'create' && input.op === 'delete') {
+        // The record never reached the server: drop the pending create and
+        // the optimistic doc entirely — there is nothing to delete remotely.
+        await db.outbox.delete(pending.seq)
+        await db.docs.delete(key)
+        return { ...pending, op: 'delete' }
+      }
+      if (pending.op === 'create' && input.op === 'update') {
+        const merged: OutboxRow = {
+          ...pending,
+          payload: { ...(pending.payload ?? {}), ...(input.payload ?? {}) },
+        }
+        await db.outbox.put(merged)
+        await db.docs.put({
+          ...toCached(input.collection, { ...(merged.payload ?? {}), id: input.docId }),
+          rev: existing?.rev ?? null,
+        })
+        return merged
+      }
+      if (pending.op === 'update' && input.op === 'update') {
+        const merged: OutboxRow = {
+          ...pending,
+          payload: input.payload,
+        }
+        await db.outbox.put(merged)
+        await db.docs.put({
+          ...toCached(input.collection, { ...(input.payload ?? {}), id: input.docId }),
+          rev: existing?.rev ?? null,
+        })
+        return merged
+      }
+      if (pending.op === 'update' && input.op === 'delete') {
+        await db.outbox.delete(pending.seq)
+        const row: OutboxRow = {
+          id: input.idempotencyKey ?? newKey(),
+          collection: input.collection,
+          op: 'delete',
+          doc_id: input.docId,
+          payload: null,
+          if_match: pending.if_match ?? input.ifMatch ?? baseRev,
+          idempotency_key: input.idempotencyKey ?? pending.idempotency_key,
+          base_doc: pending.base_doc ?? base,
+          attempts: 0,
+          next_retry_at: 0,
+          state: 'pending',
+          error_code: null,
+          error_message: null,
+        }
+        if (existing !== undefined) {
+          await db.docs.put({ ...existing, deleted_at: new Date().toISOString() })
+        }
+        await db.outbox.add(row)
+        return row
+      }
+      // Any other pending-op pairing falls through to a fresh row below.
+    }
+
+    const idempotencyKey = input.idempotencyKey ?? newKey()
+    const effectiveIfMatch =
+      input.op === 'create' ? null : (input.ifMatch ?? baseRev)
+    const row: OutboxRow = {
+      id: idempotencyKey,
+      collection: input.collection,
+      op: input.op,
+      doc_id: input.docId,
+      payload: input.payload,
+      if_match: effectiveIfMatch,
+      idempotency_key: idempotencyKey,
+      base_doc: base,
+      attempts: 0,
+      next_retry_at: 0,
+      state: 'pending',
+      error_code: null,
+      error_message: null,
+    }
     if (input.op === 'delete') {
-      const existing = await db.docs.get(recordKey(input.collection, input.docId))
       if (existing !== undefined) {
         await db.docs.put({
           ...existing,
@@ -105,13 +189,16 @@ export async function enqueueWrite(db: MushroomDb, input: EnqueueInput): Promise
         })
       }
     } else {
-      await db.docs.put(
-        toCached(input.collection, { ...input.payload, id: input.docId }),
-      )
+      await db.docs.put({
+        ...toCached(input.collection, { ...(input.payload ?? {}), id: input.docId }),
+        // The optimistic payload carries no server rev; keep the cached one so
+        // a subsequent delete/update can still send If-Match.
+        rev: existing?.rev ?? baseRev,
+      })
     }
     await db.outbox.add(row)
+    return row
   })
-  return row
 }
 
 export interface FlushResult {

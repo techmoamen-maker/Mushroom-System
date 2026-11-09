@@ -230,6 +230,116 @@ describe('P4 — outbox', () => {
     expect((await readRecord(db, 'cycles', '4'))?.['current_phase']).toBe('harvesting')
   })
 
+  it('keeps the cached rev on an optimistic update so a later delete can send If-Match', async () => {
+    await db.docs.put({
+      key: 'inventory_items/1',
+      collection: 'inventory_items',
+      id: '1',
+      data: { name: 'صنف', category: 'other' },
+      rev: 3,
+      updated_at: null,
+      deleted_at: null,
+    })
+    await enqueueWrite(db, {
+      collection: 'inventory_items',
+      op: 'update',
+      docId: '1',
+      payload: { name: 'صنف معدّل' },
+      ifMatch: 3,
+    })
+    const cached = await db.docs.get('inventory_items/1')
+    expect(cached?.rev).toBe(3)
+  })
+
+  it('edit-then-delete before flush sends only one DELETE with the original rev', async () => {
+    await db.docs.put({
+      key: 'inventory_items/1',
+      collection: 'inventory_items',
+      id: '1',
+      data: { name: 'صنف', category: 'other' },
+      rev: 1,
+      updated_at: null,
+      deleted_at: null,
+    })
+    await enqueueWrite(db, {
+      collection: 'inventory_items',
+      op: 'update',
+      docId: '1',
+      payload: { name: 'صنف معدّل' },
+      ifMatch: 1,
+    })
+    // The screen reads `row.rev` after the edit — now preserved (3rd arg null
+    // simulates a screen that captured no rev at all).
+    await enqueueWrite(db, {
+      collection: 'inventory_items',
+      op: 'delete',
+      docId: '1',
+      payload: null,
+      ifMatch: null,
+    })
+    const result = await flushOutbox(db, client, { now: () => clock })
+    expect(result.sent).toBe(1)
+    expect(client.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+    const deletes = client.calls.filter((call) => call.method === 'DELETE')
+    expect(deletes).toHaveLength(1)
+    expect(deletes[0]?.options?.['ifMatch']).toBe(1)
+    expect(await db.outbox.count()).toBe(0)
+    expect((await readRecord(db, 'inventory_items', '1'))?.['deleted_at']).not.toBeNull()
+  })
+
+  it('update+update coalesces to a single PATCH with the latest payload and original ifMatch', async () => {
+    await db.docs.put({
+      key: 'customers/1',
+      collection: 'customers',
+      id: '1',
+      data: { name: 'عميل', credit_limit_piastres: 500000 },
+      rev: 2,
+      updated_at: null,
+      deleted_at: null,
+    })
+    await enqueueWrite(db, {
+      collection: 'customers',
+      op: 'update',
+      docId: '1',
+      payload: { credit_limit_piastres: 700000 },
+      ifMatch: 2,
+    })
+    await enqueueWrite(db, {
+      collection: 'customers',
+      op: 'update',
+      docId: '1',
+      payload: { credit_limit_piastres: 900000 },
+      ifMatch: null,
+    })
+    await flushOutbox(db, client, { now: () => clock })
+    const patches = client.calls.filter((call) => call.method === 'PATCH')
+    expect(patches).toHaveLength(1)
+    expect(patches[0]?.options?.['ifMatch']).toBe(2)
+    expect((patches[0]?.body as Record<string, unknown>)?.['credit_limit_piastres']).toBe(900000)
+  })
+
+  it('create+delete cancels the create with no server traffic', async () => {
+    await enqueueWrite(db, {
+      collection: 'customers',
+      op: 'create',
+      docId: '1',
+      payload: { name: 'عميل مؤقت' },
+      ifMatch: null,
+    })
+    await enqueueWrite(db, {
+      collection: 'customers',
+      op: 'delete',
+      docId: '1',
+      payload: null,
+      ifMatch: null,
+    })
+    const result = await flushOutbox(db, client, { now: () => clock })
+    expect(result.sent).toBe(0)
+    expect(client.calls).toHaveLength(0)
+    expect(await db.outbox.count()).toBe(0)
+    expect(await db.docs.get('customers/1')).toBeUndefined()
+  })
+
   it('drains in order and maps collections to their API paths', async () => {
     expect(pathFor('price_list_items')).toBe('/price-list-items')
     expect(pathFor('petty_cash_transfers')).toBe('/petty-cash/transfers')

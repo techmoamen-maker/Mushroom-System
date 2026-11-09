@@ -143,6 +143,31 @@ export const COPY = {
     discarded: 'تم حذف السطر المرفوض',
     retried: 'السطر رجع لقائمة الرفع',
     duplicate: 'الكتابة اللي قبلها لسه ما رفعتهوش — استنى شوية',
+    errorCodes: {
+      VALIDATION_FAILED: 'البيانات المدخلة غير صحيحة',
+      CONFLICT_VERSION: 'البيانات اتعدلت على جهاز تاني',
+      FORBIDDEN: 'مفيش صلاحية للعملية دي',
+      AUTH_REQUIRED: 'لازم تسجل دخول الأول',
+      AUTH_INVALID_PIN: 'الرقم السري غلط',
+      AUTH_LOCKED: 'الحساب مقفول مؤقتًا',
+      AUTH_EXPIRED: 'الجلسة خلصت',
+      AUTH_REVOKED: 'الجلسة اتلغت',
+      AUTH_USER_INACTIVE: 'الحساب مش نشط',
+      NOT_FOUND: 'السجل ده مش موجود',
+      CYCLE_CLOSED: 'الدورة مقفولة ومينفعش تتعدل',
+      CYCLE_ALREADY_ACTIVE: 'في دورة نشطة بالفعل في الصوبة دي',
+      CYCLE_NOT_FOUND: 'الدورة مش موجودة',
+      NETWORK_UNAVAILABLE: 'لا يوجد اتصال — الكتابة محفوظة',
+      INTERNAL: 'حصل خطأ غير متوقع، جرّب تاني',
+      ALREADY_DECIDED: 'القيد اتخد فيه قرار قبل كده',
+      INVALID_STATE: 'الحالة الحالية ما تسمحش بالعملية دي',
+      RATE_LIMITED: 'محاولات كتير — استنى شوية وحاول تاني',
+      METHOD_NOT_ALLOWED: 'العملية دي مش متاحة على المسار ده',
+      PAYLOAD_TOO_LARGE: 'البيانات كبيرة أوي',
+      IMMUTABLE_FIELD: 'فيه حقل ما ينفعش يتعدل',
+      FK_NOT_FOUND: 'السجل المرتبط مش موجود',
+      DUPLICATE: 'السجل ده موجود قبل كده',
+    },
   },
   collections: {
     greenhouses: 'الصوبات',
@@ -910,6 +935,19 @@ export function collectionLabel(name: string): string {
 
 export function outboxOpLabel(op: 'create' | 'update' | 'delete'): string {
   return COPY.sync.ops[op]
+}
+
+/**
+ * Arabic label for a server error code. The server emits English codes by
+ * design (stable wire contract), but no user-facing surface may render the raw
+ * code — every code maps to an Arabic string, unknown codes to a generic one.
+ */
+export function errorCodeLabel(code: string | null | undefined): string {
+  if (code === null || code === undefined) {
+    return COPY.states.errorUnexpected
+  }
+  const map = COPY.sync.errorCodes as Record<string, string>
+  return map[code] ?? COPY.states.errorUnexpected
 }
 
 /** Role name for display; the server's `permissions[]` — not this label — gates the UI. */
