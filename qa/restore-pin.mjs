@@ -1,6 +1,6 @@
 // Restore PIN via UI change-pin flow — PINs read from .env.qa (gitignored).
 import dotenv from 'dotenv'
-dotenv.config({ path: new URL('../.env.qa', import.meta.url).pathname })
+dotenv.config({ path: '.env.qa' })
 import { chromium } from '@playwright/test'
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'

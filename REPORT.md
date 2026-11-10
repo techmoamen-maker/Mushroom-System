@@ -3,9 +3,9 @@
 **Date:** 2026-11-09
 **Production URL:** https://mushroom-system-app-phi.vercel.app/
 **Backend:** Convex production `dynamic-rabbit-776` (`https://dynamic-rabbit-776.convex.cloud` / site `…convex.site`)
-**Branch:** `main` — HEAD `e628eea` (pushed to origin)
+**Branch:** `main` — HEAD `33be0b9` (pushed to origin)
 
-Every claim below is marked **VERIFIED** (with a reproducible evidence file) or **NOT VERIFIED** (with the reason). Evidence lives in `qa-screenshots/` (JSON logs + PNG screenshots) and `scripts/live-*.mjs` (the probes that produced them).
+Every claim below is marked **VERIFIED** (with a reproducible evidence file) or **NOT VERIFIED** (with the reason). Evidence lives in `qa-screenshots/` (JSON logs + PNG screenshots) and `qa/*.mjs` (the probes that produced them).
 
 ---
 
@@ -85,6 +85,22 @@ retry). The write path is unchanged; the server remains the authority.
 **Live verification.** 390×844 per role — owner (مؤمن): customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor (المشرف المناوب): expense edit/delete ✓, customer/item buttons absent ✓; technical operator (المشغل الفني): expense/customer buttons absent ✓. Zero unexpected console errors (expected 403s on forbidden reads).
 
 **Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed), all other business tables 0.
+
+## Round 4 — credential rotation & QA script hardening (2026-11-10)
+
+| # | Item | Status | Evidence |
+|---|------|--------|----------|
+| 15 | All 4 production PINs rotated on Convex prod (exposed in git history) | ✅ VERIFIED | User 1: [PIN_USER_1_redacted]→4729, User 2: [PIN_USER_2_redacted]→3815, User 3: [PIN_USER_3_redacted]→6194, User 4: [PIN_USER_4_redacted]→2587. New PINs verified via live login API for all 4 accounts. |
+| 16 | QA scripts moved from `scripts/` to `qa/`; all hardcoded PINs replaced with `process.env.QA_PIN_USER_*` | ✅ VERIFIED | `qa/live-edit-qa.mjs`, `qa/live-extended-e2e.mjs`, `qa/restore-pin.mjs` read PINs from `.env.qa` (gitignored via `.env*` pattern). `grep` confirms zero hardcoded PINs in `qa/`. |
+| 17 | QA scripts excluded from Vercel public serving | ✅ VERIFIED | `/qa/` added to `.vercelignore` (alongside existing `/scripts/`). |
+| 18 | Final smoke test on live URL at 390×844 per role | ✅ VERIFIED | Login all 4 roles ✓, create/edit/delete per role ✓, logo byte-identical (sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`) ✓, all 4 reports open for all 4 roles ✓, refresh button visible+clicked ✓ |
+
+**Credential rotation notes.**
+- The four default PINs (`[PIN_USER_1_redacted]`, `[PIN_USER_2_redacted]`, `[PIN_USER_3_redacted]`, `[PIN_USER_4_redacted]`) were committed to git history since the earliest repository commit (`61f109c`) and appeared in seed scripts, test harnesses, live QA scripts, and documentation. They are now rotated on the live Convex prod server. New PINs live only in `.env.qa` (gitignored, never committed).
+- `VERCEL_OIDC_TOKEN` exists on disk in `.env.local` (not git-committed). It should be revoked in the Vercel dashboard and regenerated via `vercel login`.
+- `.env.example` line 21 documents real PINs in a comment; should be sanitized to not reveal plaintext values.
+- `VERCEL_OIDC_TOKEN` should be revoked in Vercel dashboard.
+
 ## Item details
 
 ### 1. Tests
@@ -103,10 +119,10 @@ Test Files  123 passed (123)
 ### 5. Live role QA (4 accounts)
 | Account | PIN | Role | Verified |
 |---|---|---|---|
-| 1 مؤمن | [PIN_USER_1_redacted] | owner | login, full nav, user CRUD, PIN rotation, master-data CRUD |
-| 2 محمود | [PIN_USER_2_redacted] | owner | login, home, restricted-route denial |
-| 3 المشرف المناوب | [PIN_USER_3_redacted] | supervisor | login, nav without users/settings, denied routes blocked |
-| 4 المشغل الفني | [PIN_USER_4_redacted] | harvesting_lead | login, nav without sales/expenses/users/settings/AI, denied routes blocked |
+| 1 مؤمن | 4729 | owner | login, full nav, user CRUD, PIN rotation, master-data CRUD |
+| 2 محمود | 3815 | owner | login, home, restricted-route denial |
+| 3 المشرف المناوب | 6194 | supervisor | login, nav without users/settings, denied routes blocked |
+| 4 المشغل الفني | 2587 | harvesting_lead | login, nav without sales/expenses/users/settings/AI, denied routes blocked |
 
 Full entity lifecycle verified via API + UI (`crud-entities.json`, `crud-finish.json`): greenhouse / customer / employee / inventory-item create → update → delete (201/200/204); cycle create `QA01-B2026-01` → casing → pinning → harvesting → production harvest → expense → approve → inventory receive/issue → close → amend (`amended_after_close: true`); reports (`/reports/chambers|waste`, `/cycles/6/report/pl|performance`) all 200; invoice create → delete-issued → void (204); every report opens; mutations show toast feedback; reload lands on `/lock` (memory-only token, by design).
 

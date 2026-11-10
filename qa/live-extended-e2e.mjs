@@ -5,7 +5,7 @@
 // - every report opens
 // - refresh button visible feedback
 import dotenv from 'dotenv'
-dotenv.config({ path: new URL('../.env.qa', import.meta.url).pathname })
+dotenv.config({ path: '.env.qa' })
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
