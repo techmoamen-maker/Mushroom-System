@@ -3,6 +3,8 @@
 // owner (all), supervisor (expenses only), technical operator (none —
 // read-only surfaces for these entities, buttons must be absent).
 // Every record created here is deleted again by the script itself.
+import dotenv from 'dotenv'
+dotenv.config({ path: new URL('../.env.qa', import.meta.url).pathname })
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 
@@ -76,7 +78,7 @@ async function go(page, path) {
   // login then includes the server rows, so its edit/delete buttons render
   // deterministically. (UI create itself is verified separately: POST 201 +
   // toast appear in the traces.)
-  const token = await apiToken('1', '[PIN_USER_1_redacted]')
+  const token = await apiToken('1', process.env.QA_PIN_USER_1)
   const mkRow = async (path, body, idem) => {
     const r = await fetch(`${SITE}${path}`, {
       method: 'POST',
@@ -150,7 +152,7 @@ async function go(page, path) {
   o.itemCreatedViaApi = itemCreateRes.status
 
   const { context, page } = await newContext('owner')
-  await login(page, 'مؤمن', '[PIN_USER_1_redacted]')
+  await login(page, 'مؤمن', process.env.QA_PIN_USER_1)
 
   // Customers: edit → delete
   await go(page, '/sales/customers')
@@ -220,7 +222,7 @@ let cachedToken = null
   s.expenseSeedStatus = exp.status
 
   const { context, page } = await newContext('supervisor')
-  await login(page, 'المشرف المناوب', '[PIN_USER_3_redacted]')
+  await login(page, 'المشرف المناوب', process.env.QA_PIN_USER_3)
 
   await go(page, '/sales/customers')
   await page.waitForTimeout(800)
@@ -262,7 +264,7 @@ let cachedToken = null
 }
 
 async function mkRowSupervisorExpense() {
-  if (!cachedToken) cachedToken = await apiToken('1', '[PIN_USER_1_redacted]')
+  if (!cachedToken) cachedToken = await apiToken('1', process.env.QA_PIN_USER_1)
   const todayId = new Date().toISOString().slice(0, 10)
   const cycles = await (await fetch(`${SITE}/cycles`, { headers: { Authorization: `Bearer ${cachedToken}` } })).json()
   const rows = Array.isArray(cycles) ? cycles : cycles?.data ?? []
@@ -289,7 +291,7 @@ async function mkRowSupervisorExpense() {
 // ---------- TECHNICAL OPERATOR ----------
 {
   const { context, page } = await newContext('technical')
-  await login(page, 'المشغل الفني', '[PIN_USER_4_redacted]')
+  await login(page, 'المشغل الفني', process.env.QA_PIN_USER_4)
   const t = result.technicalOperator
 
   await go(page, '/expenses')

@@ -20,6 +20,7 @@
 
 # Local-only tooling, seeds, and captured data (repo root only).
 /scripts/
+/qa/
 /data/
 /backups/
 /test-results/
