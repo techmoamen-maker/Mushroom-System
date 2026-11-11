@@ -45,6 +45,11 @@ export default defineSchema({
     // Optional so rows that predate the prompt remain valid; `null`/absent both
     // mean "not changed yet". New writes always set it on rotation.
     pin_changed_at: v.optional(nullable(v.string())),
+    // When true, the server requires a PIN change on next login before any
+    // other action. Set by admin or by seed; cleared server-side after a
+    // successful change-pin. Enforced in `login` (returns `must_change_pin`)
+    // and in `changePin` (clears the flag, validates new PIN).
+    must_change_pin: v.optional(v.boolean()),
     is_active: v.boolean(),
     last_login_at: nullable(v.string()),
     failed_attempts: v.number(),

@@ -27,3 +27,12 @@ export function isIdString(value: unknown): value is string {
 export function isPinCode(value: unknown): value is string {
   return typeof value === 'string' && PIN_CODE_RE.test(value)
 }
+
+/** Trivial PINs: repeated (1111), sequential asc (1234), sequential desc (4321), all zeros (0000). */
+export function isTrivialPin(pin: string): boolean {
+  if (pin === '0000') return true
+  if (pin === '1234' || pin === '4321') return true
+  // Repeated digit: 1111, 2222, ..., 9999
+  if (/^(\d)\1{3}$/.test(pin)) return true
+  return false
+}

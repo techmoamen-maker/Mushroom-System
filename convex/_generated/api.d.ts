@@ -44,6 +44,7 @@ import type * as seed from "../seed.js";
 import type * as seed_node from "../seed_node.js";
 import type * as special_routes from "../special_routes.js";
 import type * as telemetry_ops from "../telemetry_ops.js";
+import type * as tmpRemoveQaCycle18 from "../tmpRemoveQaCycle18.js";
 
 import type {
   ApiFromModules,
@@ -88,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   seed_node: typeof seed_node;
   special_routes: typeof special_routes;
   telemetry_ops: typeof telemetry_ops;
+  tmpRemoveQaCycle18: typeof tmpRemoveQaCycle18;
 }>;
 
 /**

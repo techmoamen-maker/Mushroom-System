@@ -148,9 +148,9 @@ export function LockScreen(): React.JSX.Element {
       setChecking(true)
       setMessage(null)
       try {
-        await session.login(userId, value)
+        const { mustChangePin } = await session.login(userId, value)
         const state = location.state as { from?: string } | null
-        navigate(state?.from ?? '/', { replace: true })
+        navigate(mustChangePin ? '/change-pin' : (state?.from ?? '/'), { replace: true })
       } catch (caught: unknown) {
         const error = caught instanceof ClientError ? caught : null
         if (error === null || error.code === NETWORK_ERROR_CODE) {

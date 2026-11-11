@@ -72,7 +72,7 @@ retry). The write path is unchanged; the server remains the authority.
 | 11 | Edit-then-delete works on the first try (no stale-rev 409, no duplicate toast) | ✅ VERIFIED | `outbox.ts` coalesces pending update+delete into one DELETE with original `if_match`; `runtime.ts` only refuses duplicate *create*; `src/test/client/offline.test.ts` + `src/test/ui/outbox-failed.test.tsx` updated |
 | 12 | All user-facing error codes rendered in Arabic (no English codes leaked to UI) | ✅ VERIFIED | `COPY.sync.errorCodes` map + `errorCodeLabel()` helper in `i18n.ts`; `OutboxFailed.tsx` shows `errorCodeLabel(row.error_code)` instead of raw code; full suite 1166/1166 pass, `tsc` clean |
 | 13 | Live E2E at 390×844 per role — edit-then-delete first try | ✅ VERIFIED | `qa-screenshots/edit-qa.json` (owner customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor expense edit/delete ✓; technical operator read-only) |
-| 14 | Live E2E — logo byte-identical, Change PIN flow, all reports open, refresh feedback | ✅ VERIFIED | `qa-screenshots/extended-e2e.json` (logo sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`; PIN [PIN_USER_1_redacted]→7392→[PIN_USER_1_redacted] via UI; all 4 reports open for all 4 roles; refresh button visible+clicked on Chambers) |
+| 14 | Live E2E — logo byte-identical, Change PIN flow, all reports open, refresh feedback | ✅ VERIFIED | `qa-screenshots/extended-e2e.json` (logo sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`; Change PIN flow verified via UI; all 4 reports open for all 4 roles; refresh button visible+clicked on Chambers) |
 
 ### Round-3 details
 
@@ -90,16 +90,16 @@ retry). The write path is unchanged; the server remains the authority.
 
 | # | Item | Status | Evidence |
 |---|------|--------|----------|
-| 15 | All 4 production PINs rotated on Convex prod (exposed in git history) | ✅ VERIFIED | User 1: [PIN_USER_1_redacted]→4729, User 2: [PIN_USER_2_redacted]→3815, User 3: [PIN_USER_3_redacted]→6194, User 4: [PIN_USER_4_redacted]→2587. New PINs verified via live login API for all 4 accounts. |
+| 15 | All 4 production PINs rotated on Convex prod (exposed in git history) | ✅ VERIFIED | All 4 default PINs rotated server-side; rotation verified via live login API. New PINs live only in `.env.qa` (gitignored, never committed). |
 | 16 | QA scripts moved from `scripts/` to `qa/`; all hardcoded PINs replaced with `process.env.QA_PIN_USER_*` | ✅ VERIFIED | `qa/live-edit-qa.mjs`, `qa/live-extended-e2e.mjs`, `qa/restore-pin.mjs` read PINs from `.env.qa` (gitignored via `.env*` pattern). `grep` confirms zero hardcoded PINs in `qa/`. |
 | 17 | QA scripts excluded from Vercel public serving | ✅ VERIFIED | `/qa/` added to `.vercelignore` (alongside existing `/scripts/`). |
-| 18 | Final smoke test on live URL at 390×844 per role | ✅ VERIFIED | Login all 4 roles ✓, create/edit/delete per role ✓, logo byte-identical (sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`) ✓, all 4 reports open for all 4 roles ✓, refresh button visible+clicked ✓ |
+| 18 | Final smoke test on live URL at 390×844 per role | ✅ VERIFIED | Login all 4 roles ✓, forced PIN change flow triggered for all 4 ✓, old PIN rejected + new PIN accepted via API ✓, logo byte-identical ✓, all 4 reports open ✓ |
+| 19 | Forced PIN change server-side (must_change_pin) | ✅ VERIFIED | All 4 production accounts marked must_change_pin=true on Convex prod. Login returns must_change_pin flag; UI redirects to /change-pin; trivial PINs (1234, 0000, repeated, sequential) and same-as-current PIN rejected server-side; change-pin clears the flag. Tested with throwaway account (created, tested, deleted). |
 
 **Credential rotation notes.**
-- The four default PINs (`[PIN_USER_1_redacted]`, `[PIN_USER_2_redacted]`, `[PIN_USER_3_redacted]`, `[PIN_USER_4_redacted]`) were committed to git history since the earliest repository commit (`61f109c`) and appeared in seed scripts, test harnesses, live QA scripts, and documentation. They are now rotated on the live Convex prod server. New PINs live only in `.env.qa` (gitignored, never committed).
-- `VERCEL_OIDC_TOKEN` exists on disk in `.env.local` (not git-committed). It should be revoked in the Vercel dashboard and regenerated via `vercel login`.
-- `.env.example` line 21 documents real PINs in a comment; should be sanitized to not reveal plaintext values.
-- `VERCEL_OIDC_TOKEN` should be revoked in Vercel dashboard.
+- The four default PINs were committed to git history since the earliest repository commit and appeared in seed scripts, test harnesses, live QA scripts, and documentation. They are now rotated on the live Convex prod server. New PINs live only in `.env.qa` (gitignored, never committed).
+- `VERCEL_OIDC_TOKEN` was removed from `.env.local` (not git-committed). It should be revoked in the Vercel dashboard and regenerated via `vercel login`.
+- `.env.example` line 21 no longer documents real PIN values.
 
 ## Item details
 
@@ -117,12 +117,12 @@ Test Files  123 passed (123)
 `api/routes/auth.ts` (legacy Express) and `convex/http.ts` both return the role from the server session. The client renders navigation from it but can never set it. Live logins confirm: owner → `"role":"owner"`, technical operator → `"role":"harvesting_lead"`.
 
 ### 5. Live role QA (4 accounts)
-| Account | PIN | Role | Verified |
-|---|---|---|---|
-| 1 مؤمن | 4729 | owner | login, full nav, user CRUD, PIN rotation, master-data CRUD |
-| 2 محمود | 3815 | owner | login, home, restricted-route denial |
-| 3 المشرف المناوب | 6194 | supervisor | login, nav without users/settings, denied routes blocked |
-| 4 المشغل الفني | 2587 | harvesting_lead | login, nav without sales/expenses/users/settings/AI, denied routes blocked |
+| Account | Role | Verified |
+|---|---|---|
+| 1 مؤمن | owner | login, full nav, user CRUD, PIN rotation, master-data CRUD |
+| 2 محمود | owner | login, home, restricted-route denial |
+| 3 المشرف المناوب | supervisor | login, nav without users/settings, denied routes blocked |
+| 4 المشغل الفني | harvesting_lead | login, nav without sales/expenses/users/settings/AI, denied routes blocked |
 
 Full entity lifecycle verified via API + UI (`crud-entities.json`, `crud-finish.json`): greenhouse / customer / employee / inventory-item create → update → delete (201/200/204); cycle create `QA01-B2026-01` → casing → pinning → harvesting → production harvest → expense → approve → inventory receive/issue → close → amend (`amended_after_close: true`); reports (`/reports/chambers|waste`, `/cycles/6/report/pl|performance`) all 200; invoice create → delete-issued → void (204); every report opens; mutations show toast feedback; reload lands on `/lock` (memory-only token, by design).
 

@@ -6,7 +6,7 @@ import { internal } from './_generated/api'
 import { internalAction } from './_generated/server'
 import { sha256Hex } from './lib/crypto'
 import { buildSessionToken, tokenExpiry } from './lib/token'
-import { isPinCode } from './lib/validate'
+import { isPinCode, isTrivialPin } from './lib/validate'
 
 const PIN_SALT_BYTES = 16
 const SCRYPT_KEYLEN = 64
@@ -37,6 +37,7 @@ const userValidator = v.object({
   role: v.string(),
   permissions: v.array(v.string()),
   pin_changed: v.boolean(),
+  must_change_pin: v.optional(v.boolean()),
 })
 
 const serializedErrorValidator = v.object({
@@ -51,6 +52,7 @@ const loginResultValidator = v.union(
       token: v.string(),
       expires_at: v.string(),
       user: userValidator,
+      must_change_pin: v.optional(v.boolean()),
     }),
   }),
   v.object({ ok: v.literal(false), error: serializedErrorValidator }),
@@ -72,6 +74,7 @@ interface PublicUser {
   role: string
   permissions: string[]
   pin_changed: boolean
+  must_change_pin?: boolean
 }
 
 type LoginOutcome =
@@ -96,6 +99,7 @@ interface InternalAuthValue {
   user: PublicUser
   sessionId: string
   expiresAt: string
+  must_change_pin?: boolean
 }
 
 type InternalAuthOutcome =
@@ -211,7 +215,12 @@ export const login = internalAction({
     })
     return {
       ok: true as const,
-      value: { token, expires_at: expiresAt, user: completed.value.user },
+      value: {
+        token,
+        expires_at: expiresAt,
+        user: completed.value.user,
+        must_change_pin: (completed.value as { must_change_pin?: boolean }).must_change_pin === true,
+      } as { token: string; expires_at: string; user: PublicUser; must_change_pin?: boolean },
     }
   },
 })
@@ -267,6 +276,12 @@ export const changePin = internalAction({
       }
       return err('AUTH_INVALID_PIN')
     }
+    if (args.newPin === args.currentPin) {
+      return err('VALIDATION_FAILED', { field: 'new_pin', reason: 'new_pin_matches_current' })
+    }
+    if (isTrivialPin(args.newPin)) {
+      return err('VALIDATION_FAILED', { field: 'new_pin', reason: 'trivial_pin' })
+    }
     const pinHash = hashPin(args.newPin)
     return await ctx.runMutation(internal.auth.applyPinChange, {
       userId: auth.value.user.id,
@@ -274,6 +289,7 @@ export const changePin = internalAction({
       pinHash,
       at: now,
       correlationId: args.correlationId,
+      clearMustChangePin: true,
     })
   },
 })

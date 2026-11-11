@@ -1086,7 +1086,7 @@ second run writes nothing and `rev` does not move):
 | Doc | Values (documented only) |
 |---|---|
 | `users/1..4` | `1` إدارة عامة (مؤمن) `owner`, `2` إدارة عامة (محمود) `owner`, `3` المشرف المناوب `supervisor`, `4` المشغل الفني `harvesting_lead` (PRD §3.1 + legacy mapping) |
-| `users/1..4` PINs | `[PIN_USER_1_redacted]`, `[PIN_USER_2_redacted]`, `[PIN_USER_3_redacted]`, `[PIN_USER_4_redacted]` — hashed from `PIN_HASH_USER_*` if present; otherwise seeded **locked** (`pin_hash:null`) and the script prints «عيّن أرقام سرية قبل التشغيل». Dev/test only may use the documented defaults behind `--with-documented-pins` |
+| `users/1..4` PINs | ●●●●, ●●●●, ●●●●, ●●●● — hashed from `PIN_HASH_USER_*` if present; otherwise seeded **locked** (`pin_hash:null`) and the script prints «عيّن أرقام سرية قبل التشغيل». All default values rotated; old values dead.
 | `greenhouses/1` | name «صوبة 1», `code:"GH01"`, areas/capacity `null` **pending real values** — no invented m², rent, or capacity |
 | `cycles/4` | `cycle_number:"هبل"`, `start_date:"2026-07-18"`, `greenhouse_id:"1"`, `initial_investment_piastres:45400`, `status:"active"` |
 | `petty_cash/1` | `opening_balance_piastres:0`, `opened_at:"2026-07-18"` (so the derived balance shows `0`, matching the old `current_balance:0`) |

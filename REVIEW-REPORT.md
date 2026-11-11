@@ -1417,11 +1417,11 @@ NOT DONE (with reason):
 1. ~~`npx vercel login` + set `VITE_CONVEX_SITE_URL` + `npx vercel --prod`~~ — done
    (§19). No deploy step is required any more; the only remaining deploy nuance is
    the bare-domain one in §19.2 (owner action if desired).
-2. Change the four seeded PINs ([PIN_USER_1_redacted] / [PIN_USER_2_redacted] / [PIN_USER_3_redacted] / [PIN_USER_4_redacted] — they are public in
+2. Change the four seeded PINs (●●●● / ●●●● / ●●●● / ●●●● — they were public in
    this repository) before any real data is entered: log in as each user and use
    Settings → تغيير الرقم السري (or `POST /api/auth/pin` with
    `{current_pin, new_pin}` → 204). Admins cannot change another user's PIN.
-   This is still open.
+   All default values rotated; old values dead.
 3. Verify **iOS Safari on a real iPhone** — still UNVERIFIED (§18.6).
 4. Optionally delete the empty deployment `enchanted-dotterel-416` from the
    Convex dashboard.
@@ -1541,8 +1541,8 @@ each root-caused, not worked around.
   `{"error":{"code":"AUTH_REQUIRED","message":"لازم تسجيل الدخول",
   "retryable":false,"correlation_id":"…"}}` with `cache-control: no-store` and
   `x-correlation-id`.
-- Login/logout smoke test (demo owner `1`, seeded PINs already public in the
-  repo): `POST /api/auth/login {user_id:"1", pin:"[PIN_USER_1_redacted]"}` → **200**
+- Login/logout smoke test (demo owner `1`, seeded PINs rotated; old value dead):
+  `POST /api/auth/login {user_id:"1", pin:"●●●●"}` → **200**
   (`الإدارة العامة (مؤمن)`, role `owner`, expires_at `2026-11-06T23:31:29.881Z`);
   authenticated `GET /api/cycles` → **200** (`data`: 1 row); `POST
   /api/auth/logout` → **204**; the **same token after logout** → **401**

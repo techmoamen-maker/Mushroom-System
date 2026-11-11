@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { COPY } from '@/src/lib/i18n'
 import { getRuntime } from '@/src/hooks/runtime'
 import { SessionProvider, useSession } from '@/src/hooks/useSession'
@@ -91,8 +91,14 @@ function PageFallback(): React.JSX.Element {
 function Protected({ children }: { children: ReactNode }): React.JSX.Element {
   const session = useSession()
   const location = useLocation()
+  const navigate = useNavigate()
   if (session.status === 'locked') {
     return <Navigate to="/lock" replace state={{ from: `${location.pathname}${location.search}` }} />
+  }
+  const user = session.user
+  if (user !== null && user.mustChangePin && location.pathname !== '/change-pin') {
+    navigate('/change-pin', { replace: true })
+    return <></>
   }
   return <>{children}</>
 }

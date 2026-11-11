@@ -1,0 +1,24 @@
+{
+  "مؤمن_forced_pin_change": true,
+  "مؤمن_pin_changed_success": false,
+  "مؤمن_old_pin_rejected": true,
+  "logoByteIdentical": true,
+  "owner1_reports": {
+    "/reports/chambers": true,
+    "/reports/waste": true,
+    "/reports/pl": true,
+    "/reports/performance": true
+  },
+  "محمود_forced_pin_change": true,
+  "محمود_pin_changed_success": false,
+  "محمود_old_pin_rejected": true,
+  "owner2_dashboard_loaded": true,
+  "المشرف المناوب_forced_pin_change": true,
+  "المشرف المناوب_pin_changed_success": false,
+  "المشرف المناوب_old_pin_rejected": true,
+  "supervisor_dashboard_loaded": true,
+  "المشغل الفني_forced_pin_change": true,
+  "المشغل الفني_pin_changed_success": false,
+  "المشغل الفني_old_pin_rejected": true,
+  "technical_dashboard_loaded": true
+}

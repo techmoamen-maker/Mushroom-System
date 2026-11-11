@@ -36,10 +36,10 @@ export interface SeedResult {
 }
 
 const DOCUMENTED_PINS: Record<string, string> = {
-  '1': '[PIN_USER_1_redacted]',
-  '2': '[PIN_USER_2_redacted]',
-  '3': '[PIN_USER_3_redacted]',
-  '4': '[PIN_USER_4_redacted]',
+  '1': process.env.PIN_USER_1 ?? '',
+  '2': process.env.PIN_USER_2 ?? '',
+  '3': process.env.PIN_USER_3 ?? '',
+  '4': process.env.PIN_USER_4 ?? '',
 }
 
 const PHASE_TEMPLATE: Array<{

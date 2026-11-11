@@ -48,6 +48,8 @@ export interface SessionUser {
   permissions: string[]
   /** Server-derived: false until this user has chosen a PIN at least once. */
   pinChanged: boolean
+  /** Server-derived: true if the user must choose a new PIN before any other action. */
+  mustChangePin: boolean
 }
 
 export function toSessionUser(raw: {
@@ -56,6 +58,7 @@ export function toSessionUser(raw: {
   role: string
   permissions: string[]
   pin_changed?: boolean
+  must_change_pin?: boolean
 }): SessionUser {
   const known = USER_ROLES.find((role) => role === raw.role)
   return {
@@ -65,6 +68,7 @@ export function toSessionUser(raw: {
     permissions: raw.permissions,
     // Absent only on older fixtures/servers: assume changed so a missing flag never nags.
     pinChanged: raw.pin_changed !== false,
+    mustChangePin: raw.must_change_pin === true,
   }
 }
 

@@ -18,7 +18,7 @@ export interface SessionValue {
   user: SessionUser | null
   can: (permission: string) => boolean
   canAny: (permissions: readonly string[]) => boolean
-  login: (userId: string, pin: string) => Promise<void>
+  login: (userId: string, pin: string) => Promise<{ mustChangePin: boolean }>
   logout: () => Promise<void>
   /** Called after a successful PIN change so the first-login prompt disappears at once. */
   markPinChanged: () => void
@@ -33,11 +33,12 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   useEffect(() => runtime.onUnauthorized(() => setUser(null)), [runtime])
 
   const login = useCallback(
-    async (userId: string, pin: string): Promise<void> => {
+    async (userId: string, pin: string): Promise<{ mustChangePin: boolean }> => {
       const session = await runtime.api.login(userId, pin)
       setUser(toSessionUser(session.user))
       runtime.setToken(session.token)
       await runtime.countRows()
+      return { mustChangePin: session.must_change_pin === true }
     },
     [runtime],
   )
@@ -56,7 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   }, [runtime])
 
   const markPinChanged = useCallback((): void => {
-    setUser((current) => (current === null ? null : { ...current, pinChanged: true }))
+    setUser((current) => (current === null ? null : { ...current, pinChanged: true, mustChangePin: false }))
   }, [])
 
   const value = useMemo<SessionValue>(() => {

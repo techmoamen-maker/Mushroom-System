@@ -40,6 +40,7 @@ const authOk = v.object({
     user: userValidator,
     sessionId: v.string(),
     expiresAt: v.string(),
+    must_change_pin: v.optional(v.boolean()),
   }),
 })
 
@@ -70,7 +71,7 @@ export const authenticate = internalQuery({
   args: { token: v.string() },
   returns: authResultValidator,
   handler: async (ctx, args): Promise<Result<{
-    user: { id: string; name: string; role: UserRole; permissions: string[]; pin_changed: boolean }
+    user: { id: string; name: string; role: UserRole; permissions: string[]; pin_changed: boolean; must_change_pin?: boolean }
     sessionId: string
     expiresAt: string
   }>> => {
@@ -198,6 +199,7 @@ export const prepareLogin = internalQuery({
       name: v.string(),
       role: roleValidator,
       pin_hash: v.union(v.string(), v.null()),
+      must_change_pin: v.optional(v.boolean()),
       is_active: v.boolean(),
       failed_attempts: v.number(),
       locked_until: v.union(v.string(), v.null()),
@@ -221,6 +223,7 @@ export const prepareLogin = internalQuery({
       locked_until: typeof user['locked_until'] === 'string' ? user['locked_until'] : null,
       color: String(user['color'] ?? '#0f766e'),
       rev: Number(user['rev'] ?? 0),
+      must_change_pin: user['must_change_pin'] === true,
     }
   },
 })
@@ -406,6 +409,7 @@ export const completeLogin = internalMutation({
       value: v.object({
         user: userValidator,
         expiresAt: v.string(),
+        must_change_pin: v.optional(v.boolean()),
       }),
     }),
     v.object({ ok: v.literal(false), error: serializedErrorValidator }),
@@ -470,7 +474,7 @@ export const completeLogin = internalMutation({
       ipHash: args.ipHash,
       sessionId: args.sessionId,
     })
-    return { ok: true as const, value: { user: publicUser(user), expiresAt: args.expiresAt } }
+    return { ok: true as const, value: { user: publicUser(user), expiresAt: args.expiresAt, must_change_pin: Boolean(user['must_change_pin']) } }
   },
 })
 
@@ -515,6 +519,7 @@ export const applyPinChange = internalMutation({
     pinHash: v.string(),
     at: v.string(),
     correlationId: v.string(),
+    clearMustChangePin: v.optional(v.boolean()),
   },
   returns: v.union(v.object({ ok: v.literal(true) }), v.object({ ok: v.literal(false), error: serializedErrorValidator })),
   handler: async (ctx, args) => {
@@ -526,6 +531,7 @@ export const applyPinChange = internalMutation({
     await db.patch('users', row.docId, {
       pin_hash: args.pinHash,
       pin_changed_at: args.at,
+      must_change_pin: args.clearMustChangePin === true ? false : undefined,
       failed_attempts: 0,
       locked_until: null,
       updated_at: args.at,

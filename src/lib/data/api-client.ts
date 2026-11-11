@@ -125,6 +125,7 @@ export class ApiClient {
   async login(userId: string, pin: string): Promise<{
     token: string
     expires_at: string
+    must_change_pin?: boolean
     user: { id: string; name: string; role: string; permissions: string[]; pin_changed?: boolean }
   }> {
     const body = await this.post<ApiEnvelope<{
