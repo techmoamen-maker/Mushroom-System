@@ -93,26 +93,26 @@
     ivory (text-ink) — color is decoration, the Arabic word carries meaning.
   */
   --color-chamber-idle: #94a3b8;
-  --color-chamber-sanitation: #38bdf8;
+  --color-chamber-sanitation: var(--color-info);
   --color-chamber-incubation: #a78bfa;
-  --color-chamber-casing: #f59e0b;
-  --color-chamber-cropping: #22c55e;
+  --color-chamber-casing: var(--color-warning);
+  --color-chamber-cropping: var(--color-success);
   --color-chamber-steam-out: #fb923c;
   --color-chamber-maintenance: #64748b;
 
   /* Harvest grades — PRD §11.1 */
   --color-grade-a: #16a34a;
   --color-grade-b: #ca8a04;
-  --color-grade-c: #dc2626;
+  --color-grade-c: var(--color-danger);
 
   /* Chart palette (one library only — PLAN §5) */
-  --color-chart-1: #4ea36c;
-  --color-chart-2: #c9a227;
+  --color-chart-1: var(--color-brand-400);
+  --color-chart-2: var(--color-gold-500);
   --color-chart-3: #0ea5e9;
   --color-chart-4: #a855f7;
   /* Allowed-limits band fill (drawn at 18% alpha) and manual-override marker. */
-  --color-chart-band: #7fc094;
-  --color-chart-manual: #f59e0b;
+  --color-chart-band: var(--color-brand-300);
+  --color-chart-manual: var(--color-warning);
 
   /* Type scale — PLAN §2.2. Western digits always (no Arabic-Indic feature). */
   --font-sans: 'Cairo', 'Noto Sans Arabic', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
