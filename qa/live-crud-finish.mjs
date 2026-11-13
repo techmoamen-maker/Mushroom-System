@@ -4,6 +4,7 @@
 // approve decision is 'approve'|'reject'; amend needs {reason, changes[]}.
 // Invoice update is drafts-only by design; deleting an issued invoice voids it.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const API = 'https://dynamic-rabbit-776.convex.site/api'
 const prior = JSON.parse(readFileSync('qa-screenshots/crud-entities.json', 'utf8'))
@@ -27,7 +28,7 @@ function record(name, step, res, expect) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${step} -> ${res.status} ${ok ? '' : (res.text ?? '').slice(0, 300)}`)
 }
 
-const login = await req('POST', '/auth/login', 'x', { body: { user_id: '1', pin: '[PIN_USER_1_redacted]' } })
+const login = await req('POST', '/auth/login', 'x', { body: { user_id: '1', pin: qaEnv('QA_PIN_USER_1') } })
 const token = login.json?.data?.token
 
 // Expense approve (correct vocab)

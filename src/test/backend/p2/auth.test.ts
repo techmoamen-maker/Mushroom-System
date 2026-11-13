@@ -5,9 +5,15 @@ import { createApp } from '../../../../api/index'
 import { createServerContext, type ServerContext } from '../../../../api/lib/context'
 import { issueSessionToken, type TokenPayload } from '../../../../api/lib/auth'
 import { hashPin } from '../../../../api/lib/pin'
+import { devPinFor, mintDevPin } from '../../../../api/lib/dev-pins'
 import { MemoryRepo } from '../../../../api/lib/repo/memory'
 
 const SECRET = 'test-session-secret-0123456789abcdef'
+
+// Fresh PINs for the PIN-rotation tests (user 4 is created by the seed here, but its rotated
+// value is minted per process so no credential literal survives in this file).
+const ROTATED_PIN_A = mintDevPin()
+const ROTATED_PIN_B = mintDevPin()
 
 interface LoginBody {
   data: {
@@ -57,7 +63,7 @@ async function seedUsers(): Promise<void> {
     data: {
       name: 'الإدارة العامة (مؤمن)',
       role: 'owner',
-      pin_hash: hashPin('[PIN_USER_1_redacted]'),
+      pin_hash: hashPin(devPinFor('1')),
       is_active: true,
       last_login_at: null,
       failed_attempts: 0,
@@ -71,7 +77,7 @@ async function seedUsers(): Promise<void> {
     data: {
       name: 'المشغل الفني',
       role: 'harvesting_lead',
-      pin_hash: hashPin('[PIN_USER_4_redacted]'),
+      pin_hash: hashPin(devPinFor('4')),
       is_active: true,
       last_login_at: null,
       failed_attempts: 0,
@@ -129,7 +135,7 @@ describe('P2 auth — lock-screen and login', () => {
     expect(fifth.status).toBe(423)
     expect((await json<ErrorBody>(fifth)).error.code).toBe('AUTH_LOCKED')
 
-    const correctWhileLocked = await login('1', '[PIN_USER_1_redacted]')
+    const correctWhileLocked = await login('1', devPinFor('1'))
     expect(correctWhileLocked.status).toBe(423)
     const user = await repo.get('users', '1')
     expect(user).toMatchObject({ failed_attempts: 5 })
@@ -137,7 +143,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('correct PIN issues a token whose role equals users.role, ignoring a body-supplied role', async () => {
-    const res = await login('4', '[PIN_USER_4_redacted]', { role: 'owner', permissions: ['users.manage'] })
+    const res = await login('4', devPinFor('4'), { role: 'owner', permissions: ['users.manage'] })
     expect(res.status).toBe(200)
     const body = await json<LoginBody>(res)
     expect(body.data.user.role).toBe('harvesting_lead')
@@ -156,7 +162,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('writes exactly one login audit row and one success attempt', async () => {
-    const res = await login('1', '[PIN_USER_1_redacted]')
+    const res = await login('1', devPinFor('1'))
     expect(res.status).toBe(200)
     const audits = await repo.list('audit_log', {
       limit: 50,
@@ -177,7 +183,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('rejects a tampered signature with AUTH_REQUIRED', async () => {
-    const body = await json<LoginBody>(await login('1', '[PIN_USER_1_redacted]'))
+    const body = await json<LoginBody>(await login('1', devPinFor('1')))
     const [payloadPart] = body.data.token.split('.')
     const tamperedToken = `${payloadPart}.${'A'.repeat(43)}`
     const res = await fetch(`${baseUrl}/api/auth/session`, {
@@ -188,7 +194,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('rejects an expired token with AUTH_EXPIRED', async () => {
-    const body = await json<LoginBody>(await login('1', '[PIN_USER_1_redacted]'))
+    const body = await json<LoginBody>(await login('1', devPinFor('1')))
     const payload = tokenPayload(body.data.token)
     const expired = issueSessionToken(
       { ...payload, iat: payload.iat - 100, exp: Math.floor(clock.getTime() / 1000) - 1 },
@@ -202,7 +208,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('rejects a token minted with a role the user does not have', async () => {
-    const body = await json<LoginBody>(await login('4', '[PIN_USER_4_redacted]'))
+    const body = await json<LoginBody>(await login('4', devPinFor('4')))
     const payload = tokenPayload(body.data.token)
     const forged = issueSessionToken({ ...payload, role: 'owner' }, SECRET)
     const res = await fetch(`${baseUrl}/api/auth/session`, {
@@ -213,7 +219,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('logout revokes the session immediately (AUTH_REVOKED)', async () => {
-    const body = await json<LoginBody>(await login('1', '[PIN_USER_1_redacted]'))
+    const body = await json<LoginBody>(await login('1', devPinFor('1')))
     const token = body.data.token
     const logout = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
@@ -229,7 +235,7 @@ describe('P2 auth — lock-screen and login', () => {
   })
 
   it('changes the PIN only with the current PIN and invalidates the old one', async () => {
-    const body = await json<LoginBody>(await login('4', '[PIN_USER_4_redacted]'))
+    const body = await json<LoginBody>(await login('4', devPinFor('4')))
     const auth = { authorization: `Bearer ${body.data.token}` }
 
     const wrong = await fetch(`${baseUrl}/api/auth/pin`, {
@@ -242,28 +248,28 @@ describe('P2 auth — lock-screen and login', () => {
     const changed = await fetch(`${baseUrl}/api/auth/pin`, {
       method: 'POST',
       headers: { ...auth, 'content-type': 'application/json' },
-      body: JSON.stringify({ current_pin: '[PIN_USER_4_redacted]', new_pin: '1111' }),
+      body: JSON.stringify({ current_pin: devPinFor('4'), new_pin: ROTATED_PIN_A }),
     })
     expect(changed.status).toBe(204)
-    expect((await login('4', '[PIN_USER_4_redacted]')).status).toBe(401)
-    expect((await login('4', '1111')).status).toBe(200)
+    expect((await login('4', devPinFor('4'))).status).toBe(401)
+    expect((await login('4', ROTATED_PIN_A)).status).toBe(200)
   })
 
   it('stamps pin_changed_at on rotation and reports pin_changed from the stored row', async () => {
-    const first = await json<LoginBody>(await login('4', '[PIN_USER_4_redacted]'))
+    const first = await json<LoginBody>(await login('4', devPinFor('4')))
     expect(first.data.user.pin_changed).toBe(false)
 
     const changed = await fetch(`${baseUrl}/api/auth/pin`, {
       method: 'POST',
       headers: { authorization: `Bearer ${first.data.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ current_pin: '[PIN_USER_4_redacted]', new_pin: '4321' }),
+      body: JSON.stringify({ current_pin: devPinFor('4'), new_pin: ROTATED_PIN_B }),
     })
     expect(changed.status).toBe(204)
 
     const row = await repo.get('users', '4')
     expect(typeof row?.['pin_changed_at']).toBe('string')
 
-    const second = await json<LoginBody>(await login('4', '4321'))
+    const second = await json<LoginBody>(await login('4', ROTATED_PIN_B))
     expect(second.data.user.pin_changed).toBe(true)
 
     // The session endpoint derives the same flag from the users row, not from the token.

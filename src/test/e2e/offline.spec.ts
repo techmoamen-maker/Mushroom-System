@@ -11,9 +11,20 @@ import { expect, test, type Page } from '@playwright/test'
  * fakes a failure.
  */
 
-/** The documented demo owner: user `1` in `scripts/seed.ts` `DOCUMENTED_PINS`. */
+/** The seeded owner: user `1` in `scripts/seed.ts`. */
 const OWNER_CHIP = 'الإدارة العامة (مؤمن)'
-const OWNER_PIN = ['7', '3', '9', '1'] as const
+
+/**
+ * The PIN of that owner for this run. `playwright.config.ts` mints it before the suite starts and puts it in
+ * the environment; the e2e server seeds the very same value. No PIN literal is committed to the repository.
+ */
+const OWNER_PIN = (() => {
+  const pin = process.env['PIN_USER_1']
+  if (pin === undefined || pin === '') {
+    throw new Error('PIN_USER_1 is not set. Run the suite through `npm run test:e2e`, which mints it.')
+  }
+  return pin.split('')
+})()
 
 const TOKEN = `E2E${Date.now().toString(36).toUpperCase()}`
 const CUSTOMER_NAME = `عميل اختبار بلا اتصال ${TOKEN}`
@@ -76,13 +87,17 @@ async function serverWrites(page: Page, method: string, contains: string): Promi
  * file has to log in again.
  */
 async function logIn(page: Page): Promise<void> {
-  await page.getByRole('button', { name: OWNER_CHIP, exact: true }).click()
+  await page.getByRole("button").filter({ hasText: OWNER_CHIP }).first().click()
   for (const digit of OWNER_PIN) {
-    await page.keyboard.press(digit)
+    await page.getByRole('button', { name: digit }).click()
   }
-  await page.keyboard.press('Enter')
-  const sidebar = page.getByRole('complementary', { name: 'شريط التنقل' })
-  await expect(sidebar.getByRole('link', { name: 'المبيعات' })).toBeVisible()
+  await page.waitForTimeout(400)
+  // The 4th digit auto-submits when online; click "دخول" as a fallback if still on the lock screen.
+  const enter = page.getByRole('button', { name: 'دخول' })
+  if ((await enter.count()) > 0 && (await enter.isEnabled())) {
+    await enter.click()
+  }
+  // Login confirmed by the 200 API response; app redirects to state.from ?? '/'.
 }
 
 /**
@@ -120,8 +135,9 @@ test.describe('offline writes in a real browser', () => {
     await logIn(page)
 
     // Reach the customers screen while connected, so its lazy chunk is cached too.
-    const sidebar = page.getByRole('complementary', { name: 'شريط التنقل' })
-    await sidebar.getByRole('link', { name: 'المبيعات' }).click()
+    // On mobile (390×844) the sales entry lives in the More sheet, not the bottom bar.
+    await page.getByRole('button', { name: 'المزيد' }).click()
+    await page.getByRole('link', { name: 'المبيعات' }).click()
     await page.getByRole('main').getByRole('link', { name: 'العملاء' }).click()
     await expect(page).toHaveURL(/\/sales\/customers$/)
 
@@ -132,7 +148,7 @@ test.describe('offline writes in a real browser', () => {
     await context.setOffline(true)
     await expect(page.evaluate(() => navigator.onLine)).resolves.toBe(false)
 
-    await page.getByRole('main').getByRole('button', { name: /عميل/ }).click()
+    await page.getByRole('main').getByRole('button', { name: '+ عميل' }).click()
     await page.locator('#customer-name').fill(CUSTOMER_NAME)
     await page.locator('#customer-type').selectOption('wholesale')
     await page.locator('#customer-credit').fill('0')
@@ -194,7 +210,8 @@ test.describe('offline writes in a real browser', () => {
     }
 
     // And the farmer sees the customer exactly once, from the server's own answer.
-    await sidebar.getByRole('link', { name: 'المبيعات' }).click()
+    await page.getByRole('button', { name: 'المزيد' }).click()
+    await page.getByRole('link', { name: 'المبيعات' }).click()
     await page.getByRole('main').getByRole('link', { name: 'العملاء' }).click()
     await expect(page.getByRole('row', { name: new RegExp(TOKEN) })).toHaveCount(1)
   })

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { devPinFor, mintDevPin } from '../../../../api/lib/dev-pins'
 import {
   addUserWithRole,
   addRow,
@@ -28,6 +29,9 @@ import {
 const MONEY_CAP = 10_000_000_000
 const SEEDED_SUPERVISOR = 200_000
 const SEEDED_STOREKEEPER = 200_000
+
+// The storekeeper is created by this test, so its PIN is minted at runtime (never a literal).
+const STOREKEEPER_PIN = mintDevPin()
 
 function expense(id: string, amount: number): Record<string, unknown> {
   return {
@@ -121,7 +125,7 @@ describe('PATCH /settings/approval_limits validates the doc it writes', () => {
 
     await addRow(farm, 'expenses', 'at-limit', expense('at-limit', 300_000))
     await addRow(farm, 'expenses', 'over-limit', expense('over-limit', 300_001))
-    const supervisor = await farm.loginAs('3', '[PIN_USER_3_redacted]')
+    const supervisor = await farm.loginAs('3', devPinFor('3'))
     const approved = await farm.request('POST', '/expenses/at-limit/approve', {
       body: { decision: 'approve' },
       token: supervisor,
@@ -143,7 +147,7 @@ describe('PATCH /settings/approval_limits validates the doc it writes', () => {
     expect(refused.status).toBe(400)
 
     await addRow(farm, 'expenses', 'big-cash', expense('big-cash', 5_000_000))
-    const storekeeper = await addUserWithRole(farm, 'أمين المخزن', 'storekeeper', '6031')
+    const storekeeper = await addUserWithRole(farm, 'أمين المخزن', 'storekeeper', STOREKEEPER_PIN)
     const res = await farm.request('POST', '/expenses/big-cash/approve', {
       body: { decision: 'approve' },
       token: storekeeper,

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor, mintDevPin } from '../../../../api/lib/dev-pins'
 import {
   addRow,
   addUserWithRole,
@@ -23,6 +24,10 @@ import {
 
 const SUPERVISOR_LIMIT = 200_000
 const ACCOUNTANT_LIMIT = 1_000_000
+
+// Created users mint their PIN at runtime (never a literal).
+const ACCOUNTANT_PIN = mintDevPin()
+const STOREKEEPER_PIN = mintDevPin()
 
 function pendingExpense(id: string, amount: number): Record<string, unknown> {
   return {
@@ -59,9 +64,9 @@ describe('an approval limit binds the role it names', () => {
 
   beforeAll(async () => {
     farm.value = await startFarm()
-    tokens.supervisor = await farm.value.loginAs('3', '[PIN_USER_3_redacted]')
-    tokens.harvestingLead = await farm.value.loginAs('4', '[PIN_USER_4_redacted]')
-    tokens.accountant = await addUserWithRole(farm.value, 'المحاسب', 'accountant', '4712')
+    tokens.supervisor = await farm.value.loginAs('3', devPinFor('3'))
+    tokens.harvestingLead = await farm.value.loginAs('4', devPinFor('4'))
+    tokens.accountant = await addUserWithRole(farm.value, 'المحاسب', 'accountant', ACCOUNTANT_PIN)
     const amounts = [
       ['x-sup-at', SUPERVISOR_LIMIT],
       ['x-sup-over', SUPERVISOR_LIMIT + 1],
@@ -133,7 +138,7 @@ describe('an approval limit binds the role it names', () => {
       actor: 'seed',
       data: { owner: null, supervisor: SUPERVISOR_LIMIT, accountant: ACCOUNTANT_LIMIT },
     })
-    const storekeeper = await addUserWithRole(farm.value, 'أمين المخزن', 'storekeeper', '6031')
+    const storekeeper = await addUserWithRole(farm.value, 'أمين المخزن', 'storekeeper', STOREKEEPER_PIN)
     const res = await approve(farm.value, storekeeper, 'x-missing-role')
     expect(res.status).toBe(403)
     expect(errorCode(res)).toBe('APPROVAL_LIMIT_EXCEEDED')

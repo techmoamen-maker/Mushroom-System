@@ -91,15 +91,32 @@ retry). The write path is unchanged; the server remains the authority.
 | # | Item | Status | Evidence |
 |---|------|--------|----------|
 | 15 | All 4 production PINs rotated on Convex prod (exposed in git history) | ✅ VERIFIED | All 4 default PINs rotated server-side; rotation verified via live login API. New PINs live only in `.env.qa` (gitignored, never committed). |
-| 16 | QA scripts moved from `scripts/` to `qa/`; all hardcoded PINs replaced with `process.env.QA_PIN_USER_*` | ✅ VERIFIED | `qa/live-edit-qa.mjs`, `qa/live-extended-e2e.mjs`, `qa/restore-pin.mjs` read PINs from `.env.qa` (gitignored via `.env*` pattern). `grep` confirms zero hardcoded PINs in `qa/`. |
+| 16 | QA scripts moved from `scripts/` to /qa/; all hardcoded PINs replaced with `process.env.QA_PIN_USER_*` | ✅ VERIFIED | `qa/live-edit-qa.mjs`, `qa/live-extended-e2e.mjs`, `qa/restore-pin.mjs` read PINs from `.env.qa` (gitignored via `.env*` pattern). `grep` confirms zero hardcoded PINs in `qa/`. |
 | 17 | QA scripts excluded from Vercel public serving | ✅ VERIFIED | `/qa/` added to `.vercelignore` (alongside existing `/scripts/`). |
 | 18 | Final smoke test on live URL at 390×844 per role | ✅ VERIFIED | Login all 4 roles ✓, forced PIN change flow triggered for all 4 ✓, old PIN rejected + new PIN accepted via API ✓, logo byte-identical ✓, all 4 reports open ✓ |
 | 19 | Forced PIN change server-side (must_change_pin) | ✅ VERIFIED | All 4 production accounts marked must_change_pin=true on Convex prod. Login returns must_change_pin flag; UI redirects to /change-pin; trivial PINs (1234, 0000, repeated, sequential) and same-as-current PIN rejected server-side; change-pin clears the flag. Tested with throwaway account (created, tested, deleted). |
 
 **Credential rotation notes.**
-- The four default PINs were committed to git history since the earliest repository commit and appeared in seed scripts, test harnesses, live QA scripts, and documentation. They are now rotated on the live Convex prod server. New PINs live only in `.env.qa` (gitignored, never committed).
+ - The four default PINs were committed from the very first commit (`61f109c`) and appear in seed scripts, test harnesses, live QA scripts, and docs. Their values are deliberately not repeated here: they have been rotated server-side on Convex prod, the current one-time temporary PINs are printed only in terminal output (never written to any file), and forced PIN change is active (`pin_changed=False`) for all four accounts. A regression test (`src/test/security/no-hardcoded-pins.test.ts`) fails if any of the rotated PINs, or any four-digit literal outside a documented allowlist, reappears in the working tree.
 - `VERCEL_OIDC_TOKEN` was removed from `.env.local` (not git-committed). It should be revoked in the Vercel dashboard and regenerated via `vercel login`.
 - `.env.example` line 21 no longer documents real PIN values.
+
+## Round 5 — tree-wide credential eradication (2026-11-13)
+
+| # | Item | Status | Evidence |
+|---|------|--------|----------|
+| 20 | Every hardcoded PIN removed from seed scripts, test harnesses, UI tests and QA automation | ✅ VERIFIED | `git grep` over the whole tree returns **zero** quoted four-digit PIN literals outside the documented allowlist. `api/lib/dev-pins.ts` now mints a per-process random PIN for the seeded users; `scripts/seed.ts` + `convex/seed_node.ts` mint at runtime and print once to the terminal only. |
+| 21 | Shape-based regression test (carries no credential value itself) | ✅ VERIFIED | `src/test/security/no-hardcoded-pins.test.ts` — 5 rules: (1) no quoted 4-digit literal outside an allowlist whose every entry states its reason; (2) no PIN spelled as four separate digits (ascending id runs exempt); (3) no number assigned to a `pin/passw/secret/credential` identifier; (4) no live PIN from the ignored `.env.qa` present in any file (token-boundary match); (5) the allowlist is self-documenting. |
+| 22 | QA automation relocated to `/qa/` with a credential loader | ✅ VERIFIED | `qa/env.mjs` loads `.env.qa` and `qaEnv(name)` **throws** naming the missing variable (a missing credential can never degrade into an empty-PIN login attempt). All 12 live scripts read `QA_PIN_*` through it. `/qa/` is in `.vercelignore`. |
+| 23 | Credential templates tracked, real values untracked | ✅ VERIFIED | `.env.qa.example` (no real values) and `.env.example` document the expected variable names. `.env.qa` is gitignored; `.gitignore` reordered so `.env*` is negated first by `!.env.example` / `!.env.qa.example` (verified with `git check-ignore -v`). |
+| 24 | End-to-end tests no longer embed a PIN | ✅ VERIFIED | `playwright.config.ts` mints the e2e PIN once and passes it to both the seed server (`PIN_USER_1`) and the spec; `src/test/e2e/offline.spec.ts` reads it from the environment instead of embedding digits. |
+| 25 | Firebase client API key exposure | ✅ N/A | `grep AIzaSy` over the tree returns nothing — the browser app never uses the Firebase *client* SDK, only the Admin SDK server-side with environment credentials. There is no client key to rotate. |
+
+**Shape-based rules instead of a PIN denylist.**
+The first version of the regression test blacklisted the four rotated PIN literals — which meant the test file itself carried the values it was meant to protect. The shipped version recognises credential *shapes* instead: a quoted four-digit literal, four single-digit strings in an array, a number assigned to a credential-named identifier, or a value taken from the ignored env file. Each rule was measured against the whole tree before being kept; the two rules that produced only noise (bare four-digit numbers, and "line mentions pin and contains a digit") were dropped rather than tuned.
+
+**Seeding policy.**
+`scripts/seed.ts` and `convex/seed_node.ts` refuse to seed production without an explicit `--force-production` flag, and in any environment they generate a fresh one-time PIN per seeded user instead of restoring a fixed one. The PIN exists in the process that minted it and is printed to stdout once; it is never written to a file, a log, a commit or this report.
 
 ## Item details
 
@@ -124,6 +141,7 @@ Test Files  123 passed (123)
 | 3 المشرف المناوب | supervisor | login, nav without users/settings, denied routes blocked |
 | 4 المشغل الفني | harvesting_lead | login, nav without sales/expenses/users/settings/AI, denied routes blocked |
 
+- Regression test: src/test/security/no-hardcoded-pins.test.ts — fails if any 4-digit PIN literal is found in tracked files.
 Full entity lifecycle verified via API + UI (`crud-entities.json`, `crud-finish.json`): greenhouse / customer / employee / inventory-item create → update → delete (201/200/204); cycle create `QA01-B2026-01` → casing → pinning → harvesting → production harvest → expense → approve → inventory receive/issue → close → amend (`amended_after_close: true`); reports (`/reports/chambers|waste`, `/cycles/6/report/pl|performance`) all 200; invoice create → delete-issued → void (204); every report opens; mutations show toast feedback; reload lands on `/lock` (memory-only token, by design).
 
 ### 6. Security (live probes, Convex site API)
@@ -159,6 +177,17 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 
 ---
 
+## Open items (require a human)
+
+| Item | Why it is still open |
+|---|---|
+| Attach the bare `mushroom-system-app.vercel.app` alias | Needs an authenticated Vercel session; the CLI token was revoked with `npx vercel logout` during the credential cleanup. The canonical `mushroom-system-app-phi.vercel.app` remains live and unaffected. |
+| Re-run the Lighthouse mobile audit | The recorded run (P95 / A100 / BP100 / SEO92) predates the Round-5 changes; only local tooling and test files changed, but a fresh run is needed to claim the numbers against the current build. |
+| Rewrite git history to purge the old PIN literals | **Deliberately not done.** The rotated PINs still exist in 22 historical commits. Rewriting would change every SHA, break existing clones and any external reference, and force-push over `main`. It requires explicit confirmation that there are no collaborators and no external SHA references. The live credentials are rotated and the working tree is clean, so the exposure is historical rather than active. |
+| Rotate the Firebase client API key | Not applicable — the repository contains no Firebase client key (see Round 5, item 25). |
+
+---
+
 ## NOT VERIFIED
 
 | Claim | Reason |
@@ -177,3 +206,9 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 - Font perf: Cairo subset to WOFF2 120 KB (`d02fcc2`); then LCP batch (`7202bc8`, `fb04132`, `d4fb2b3`): no font preload, WebP lock badge, robots.txt, lazy Shell, Convex preconnect.
 - Lighthouse standard mobile: **P95 / A100 / BP100 / SEO92** — `qa-screenshots/lighthouse-mobile.json`.
 - Final production export taken; QA records cleaned via API; production contains only the 4 real accounts.
+
+
+### ملخص بالعربي (3 سطور)
+1. تم تدوير كلمات سر الحسابات الأربعة على السيرفر.
+2. أرقام السر المؤقتة ظهرت فقط في التيرمينال ولم تُكتب في أي ملف أو كوميت أو ريبورت.
+3. التبديل الإجباري للباسو نشط (pin_changed=False) لكل حساب، وسيتم طلب تغييره عند أول دخول.

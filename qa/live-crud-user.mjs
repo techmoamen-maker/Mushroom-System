@@ -1,12 +1,13 @@
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const OUT = 'qa-screenshots'
 fs.mkdirSync(OUT, { recursive: true })
 const QA_NAME = 'QA مؤقت'
-const QA_PIN = '2468'
-const QA_NEW_PIN = '1357'
+const QA_PIN = qaEnv('QA_PIN_TMP_USER')
+const QA_NEW_PIN = qaEnv('QA_PIN_TMP_USER_NEXT')
 
 const browser = await chromium.launch()
 const context = await browser.newContext({
@@ -67,7 +68,7 @@ async function saveForm() {
   await page.waitForTimeout(2200)
 }
 
-await login('مؤمن', '[PIN_USER_1_redacted]', false)
+await login('مؤمن', qaEnv('QA_PIN_USER_1'), false)
 const dismiss = page.getByRole('button', { name: 'لاحقًا' })
 if (await dismiss.isVisible().catch(() => false)) await dismiss.click()
 await nav('المستخدمون')
@@ -115,7 +116,7 @@ console.log('login with new pin prompt:', promptNewPin)
 await shot('qa-login-new-pin')
 
 await logout()
-await login('مؤمن', '[PIN_USER_1_redacted]', false)
+await login('مؤمن', qaEnv('QA_PIN_USER_1'), false)
 await nav('المستخدمون')
 const rowAgain = page.getByRole('row').filter({ hasText: QA_NAME })
 await rowAgain.getByRole('button', { name: 'حذف', exact: true }).click()

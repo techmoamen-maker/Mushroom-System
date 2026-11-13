@@ -6,6 +6,7 @@ import { generateDeviceKey, hashDeviceKey } from '../../../../api/lib/device-aut
 import { MemoryRepo } from '../../../../api/lib/repo/memory'
 import type { RepoBackend } from '../../../../api/lib/repo/repo'
 import { runSeed } from '../../../../scripts/seed'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 
 /**
  * One server, one farm: the fixture is `scripts/seed.ts` (the deploy truth), not a
@@ -82,7 +83,7 @@ export async function startFarm(): Promise<Farm> {
  * `RepoBackend` — so the rows arrive with the adapter's own stamps, cursors and conflict rules.
  */
 export async function startFarmOn(repo: RepoBackend): Promise<Farm> {
-  await runSeed(repo, { withDocumentedPins: true })
+  await runSeed(repo, { withDevPins: true })
   const ctx = createServerContext({
     repo,
     now: () => new Date(FROZEN_NOW),
@@ -140,7 +141,7 @@ export async function startFarmOn(repo: RepoBackend): Promise<Farm> {
     },
   }
 
-  farm.ownerToken = await farm.loginAs('1', '[PIN_USER_1_redacted]')
+  farm.ownerToken = await farm.loginAs('1', devPinFor('1'))
   return farm
 }
 

@@ -11,6 +11,9 @@ import { HarvestScreen } from '@/src/screens/Harvest'
 import { ToastHost } from '@/src/components/primitives/Toast'
 import { installRuntime, jsonResponse, teardownRuntime, type MockServer, type TestRuntime } from './mock-server'
 import { loginResponse, OWNER_USER, renderWithProviders } from './render'
+import { devPinFor } from '../../../api/lib/dev-pins'
+
+const OWNER_PIN = devPinFor('1')
 import {
   asDoc,
   asDocs,
@@ -210,7 +213,7 @@ describe('deep link through the lock (§8 matrix)', () => {
     expect(await screen.findByText(COPY.lock.pickUser)).toBeInTheDocument()
 
     await user.click(await screen.findByRole('button', { name: OWNER_USER.name }))
-    for (const digit of '[PIN_USER_1_redacted]') {
+    for (const digit of OWNER_PIN) {
       await user.click(screen.getByRole('button', { name: digit }))
     }
     // The fourth digit submits on its own; enter is only a fallback.

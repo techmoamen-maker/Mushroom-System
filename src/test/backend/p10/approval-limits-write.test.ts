@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { devPinFor, mintDevPin } from '../../../../api/lib/dev-pins'
 import {
   data,
   describeResult,
@@ -31,6 +32,9 @@ import {
 const MONEY_CAP = 10_000_000_000
 const SEEDED_SUPERVISOR = 200_000
 const SEEDED_STOREKEEPER = 200_000
+
+// The storekeeper is created by this test, so its PIN is minted at runtime (never a literal).
+const STOREKEEPER_PIN = mintDevPin()
 
 interface ExpenseRow extends Record<string, unknown> {
   id: string
@@ -153,7 +157,7 @@ describe('PATCH /settings/approval_limits validates the doc it writes', () => {
 
     const atLimit = await createExpense(farm, 300_000)
     const overLimit = await createExpense(farm, 300_001)
-    const supervisor = await farm.loginAs('3', '[PIN_USER_3_redacted]')
+    const supervisor = await farm.loginAs('3', devPinFor('3'))
     const approved = await approve(farm, supervisor, atLimit)
     expect(approved.status).toBe(200)
     const refused = await approve(farm, supervisor, overLimit)
@@ -172,14 +176,14 @@ describe('PATCH /settings/approval_limits validates the doc it writes', () => {
     const storekeeperCreated = await farm.post('/users', {
       name: 'أمين المخزن',
       role: 'storekeeper',
-      pin: '6031',
+      pin: STOREKEEPER_PIN,
       is_active: true,
       color: '000000',
     })
     expect(storekeeperCreated.status, describeResult(storekeeperCreated)).toBe(201)
     const storekeeper = await farm.loginAs(
       String(data<{ id: string }>(storekeeperCreated).id),
-      '6031',
+      STOREKEEPER_PIN,
     )
     const res = await approve(farm, storekeeper, bigCash)
     expect(res.status).toBe(403)

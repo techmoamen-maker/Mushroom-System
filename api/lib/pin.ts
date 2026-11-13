@@ -24,10 +24,10 @@ export function verifyPinHash(pin: string, stored: string): boolean {
 }
 
 /**
- * Deterministic salt used only by `seed.ts --with-documented-pins` (dev/test only).
+ * Deterministic salt used only by the dev/test seed (see `api/lib/dev-pins.ts`).
  * Production hashes come from `npm run hash-pins` and are never derived here.
  */
-export function documentedSaltFor(userId: string): string {
+export function devSaltFor(userId: string): string {
   return hashPin(`salt:${userId}`, '00000000000000000000000000000000')
     .split(':')[1]!
     .slice(0, 32)

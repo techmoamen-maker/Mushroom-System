@@ -3,6 +3,7 @@
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
+import { qaEnv } from './env.mjs'
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const SITE = 'https://dynamic-rabbit-776.convex.site/api'
@@ -61,7 +62,7 @@ async function go(page, path) {
 // ---------- OWNER 1: login + forced PIN change + reports + logo ----------
 {
   const { context, page } = await newContext('owner1')
-  await loginAndChangePin(page, 'مؤمن', process.env.QA_PIN_USER_1, process.env.QA_PIN_USER_1_NEXT)
+  await loginAndChangePin(page, 'مؤمن', qaEnv('QA_PIN_USER_1'), qaEnv('QA_PIN_USER_1_NEXT'))
 
   // Logo byte-identity
   const logoResp = await page.request.get(`${BASE}/brand/mushroom-logo-original.jpg`)
@@ -86,7 +87,7 @@ async function go(page, path) {
 // ---------- OWNER 2: login + forced PIN change ----------
 {
   const { context, page } = await newContext('owner2')
-  await loginAndChangePin(page, 'محمود', process.env.QA_PIN_USER_2, process.env.QA_PIN_USER_2_NEXT)
+  await loginAndChangePin(page, 'محمود', qaEnv('QA_PIN_USER_2'), qaEnv('QA_PIN_USER_2_NEXT'))
   const mainText = await page.locator('main').innerText().catch(() => '')
   result.owner2_dashboard_loaded = mainText.length > 0
   await context.close()
@@ -95,7 +96,7 @@ async function go(page, path) {
 // ---------- SUPERVISOR: login + forced PIN change ----------
 {
   const { context, page } = await newContext('supervisor')
-  await loginAndChangePin(page, 'المشرف المناوب', process.env.QA_PIN_USER_3, process.env.QA_PIN_USER_3_NEXT)
+  await loginAndChangePin(page, 'المشرف المناوب', qaEnv('QA_PIN_USER_3'), qaEnv('QA_PIN_USER_3_NEXT'))
   const mainText = await page.locator('main').innerText().catch(() => '')
   result.supervisor_dashboard_loaded = mainText.length > 0
   await context.close()
@@ -104,7 +105,7 @@ async function go(page, path) {
 // ---------- TECHNICAL OPERATOR: login + forced PIN change ----------
 {
   const { context, page } = await newContext('technical')
-  await loginAndChangePin(page, 'المشغل الفني', process.env.QA_PIN_USER_4, process.env.QA_PIN_USER_4_NEXT)
+  await loginAndChangePin(page, 'المشغل الفني', qaEnv('QA_PIN_USER_4'), qaEnv('QA_PIN_USER_4_NEXT'))
   const mainText = await page.locator('main').innerText().catch(() => '')
   result.technical_dashboard_loaded = mainText.length > 0
   await context.close()

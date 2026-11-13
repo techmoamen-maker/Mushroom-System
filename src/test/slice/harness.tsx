@@ -6,6 +6,7 @@ import { createApp } from '@/api/index'
 import { createServerContext, type ServerContext } from '@/api/lib/context'
 import { MemoryRepo } from '@/api/lib/repo/memory'
 import { runSeed } from '@/scripts/seed'
+import { devPinFor, mintDevPin } from '../../../api/lib/dev-pins'
 import { App } from '@/src/App'
 import { createDb, type MushroomDb } from '@/src/lib/data/db'
 import { Runtime, setRuntime } from '@/src/hooks/runtime'
@@ -26,8 +27,8 @@ import { Runtime, setRuntime } from '@/src/hooks/runtime'
 
 /** The seed's own documented development PIN (`scripts/seed.ts:39`), never a deployed secret. */
 export const OWNER_ID = '1'
-export const OWNER_PIN = '[PIN_USER_1_redacted]'
-export const WRONG_PIN = '0000'
+export const OWNER_PIN = devPinFor('1')
+export const WRONG_PIN = (() => { const p = mintDevPin(); return p === devPinFor('1') ? mintDevPin() : p })()
 
 // Configured at import time, not in `beforeAll`: a budget set after collection does not apply to the
 // tests of this file. Each slice boots a real server, a real seed and a real app, so Vitest's 5 s
@@ -66,7 +67,7 @@ export interface Slice {
 
 export async function startSlice(tag: string): Promise<Slice> {
   const repo = new MemoryRepo({ now: () => FROZEN_NOW })
-  await runSeed(repo, { withDocumentedPins: true })
+  await runSeed(repo, { withDevPins: true })
   const ctx = createServerContext({
     repo,
     now: () => new Date(FROZEN_NOW),

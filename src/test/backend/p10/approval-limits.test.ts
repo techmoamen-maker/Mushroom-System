@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor, mintDevPin } from '../../../../api/lib/dev-pins'
 import {
   data,
   describeResult,
@@ -36,6 +37,10 @@ import {
 const SUPERVISOR_LIMIT = 200_000
 const ACCOUNTANT_LIMIT = 1_000_000
 const HARVESTING_LEAD_LIMIT = 50_000
+
+// Created users mint their PIN at runtime (never a literal).
+const ACCOUNTANT_PIN = mintDevPin()
+const STOREKEEPER_PIN = mintDevPin()
 
 function pendingExpense(amount: number): Record<string, unknown> {
   return {
@@ -91,33 +96,33 @@ describe('an approval limit binds the role it names', () => {
 
   beforeAll(async () => {
     farm = await startConvexFarm()
-    tokens.supervisor = await farm.loginAs('3', '[PIN_USER_3_redacted]')
-    tokens.harvestingLead = await farm.loginAs('4', '[PIN_USER_4_redacted]')
+    tokens.supervisor = await farm.loginAs('3', devPinFor('3'))
+    tokens.harvestingLead = await farm.loginAs('4', devPinFor('4'))
 
     const accountantCreated = await farm.post('/users', {
       name: 'المحاسب',
       role: 'accountant',
-      pin: '4712',
+      pin: ACCOUNTANT_PIN,
       is_active: true,
       color: '7E57C2',
     })
     expect(accountantCreated.status, describeResult(accountantCreated)).toBe(201)
     tokens.accountant = await farm.loginAs(
       String(data<{ id: string }>(accountantCreated).id),
-      '4712',
+      ACCOUNTANT_PIN,
     )
 
     const storekeeperCreated = await farm.post('/users', {
       name: 'أمين المخزن',
       role: 'storekeeper',
-      pin: '6031',
+      pin: STOREKEEPER_PIN,
       is_active: true,
       color: '000000',
     })
     expect(storekeeperCreated.status, describeResult(storekeeperCreated)).toBe(201)
     tokens.storekeeper = await farm.loginAs(
       String(data<{ id: string }>(storekeeperCreated).id),
-      '6031',
+      STOREKEEPER_PIN,
     )
 
     const amounts: Array<[string, number]> = [

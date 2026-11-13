@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import {
   addRow,
   data,
@@ -25,7 +26,7 @@ import {
  */
 
 const SUPERVISOR_ID = '3'
-const SUPERVISOR_PIN = '[PIN_USER_3_redacted]'
+const SUPERVISOR_PIN = devPinFor('3')
 /** The harness freezes the clock at this instant (`FROZEN_NOW` in farm-harness.ts). */
 const APPROVED_AT = '2026-07-18T08:00:00.000Z'
 const AMOUNT = 50_000

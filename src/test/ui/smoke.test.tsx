@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { App } from '@/src/App'
 import { COPY } from '@/src/lib/i18n'
 import { KPIS, OWNER_USER, loginResponse } from './render'
+import { devPinFor } from '../../../api/lib/dev-pins'
+
+const OWNER_PIN = devPinFor('1')
 import { installRuntime, jsonResponse, MockServer, teardownRuntime } from './mock-server'
 
 /**
@@ -30,7 +33,7 @@ function seededServer(tag: string): MockServer {
 
 async function unlock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('button', { name: OWNER_USER.name }))
-  for (const digit of '[PIN_USER_1_redacted]') {
+  for (const digit of OWNER_PIN) {
     await user.click(screen.getByRole('button', { name: digit }))
   }
   // The fourth digit submits on its own; wait for the lock screen to drop out.

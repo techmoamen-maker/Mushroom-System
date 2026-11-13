@@ -1,15 +1,16 @@
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const OUT = 'qa-screenshots'
 fs.mkdirSync(OUT, { recursive: true })
 
 const ROLES = [
-  { slug: 'owner-momen', name: 'مؤمن', pin: '[PIN_USER_1_redacted]', role: 'owner', forbidden: [] },
-  { slug: 'owner-mahmoud', name: 'محمود', pin: '[PIN_USER_2_redacted]', role: 'owner', forbidden: [] },
-  { slug: 'supervisor', name: 'المشرف المناوب', pin: '[PIN_USER_3_redacted]', role: 'supervisor', forbidden: ['المستخدمون', 'الإعدادات'] },
-  { slug: 'technical-operator', name: 'المشغل الفني', pin: '[PIN_USER_4_redacted]', role: 'harvesting_lead', forbidden: ['المستخدمون', 'الإعدادات', 'المصاريف', 'المبيعات'] },
+  { slug: 'owner-momen', name: 'مؤمن', pin: qaEnv('QA_PIN_USER_1'), role: 'owner', forbidden: [] },
+  { slug: 'owner-mahmoud', name: 'محمود', pin: qaEnv('QA_PIN_USER_2'), role: 'owner', forbidden: [] },
+  { slug: 'supervisor', name: 'المشرف المناوب', pin: qaEnv('QA_PIN_USER_3'), role: 'supervisor', forbidden: ['المستخدمون', 'الإعدادات'] },
+  { slug: 'technical-operator', name: 'المشغل الفني', pin: qaEnv('QA_PIN_USER_4'), role: 'harvesting_lead', forbidden: ['المستخدمون', 'الإعدادات', 'المصاريف', 'المبيعات'] },
 ]
 
 const errors = []

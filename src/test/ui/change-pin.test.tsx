@@ -9,6 +9,11 @@ import { ToastHost } from '@/src/components/primitives/Toast'
 import { Authenticated, farmServer } from './farm'
 import { OWNER_USER, renderWithProviders } from './render'
 import { installRuntime, teardownRuntime, type MockServer } from './mock-server'
+import { devPinFor, mintDevPin } from '../../../api/lib/dev-pins'
+
+const CURRENT_PIN = devPinFor('1')
+const NEW_PIN = mintDevPin()
+const MISMATCH_PIN = (() => { const p = mintDevPin(); return p === NEW_PIN ? mintDevPin() : p })()
 
 /**
  * First-login rotation: the prompt is a banner, never a gate, and the dedicated
@@ -84,20 +89,20 @@ describe('first-login PIN rotation', () => {
     await user.click(await screen.findByRole('button', { name: COPY.pinPrompt.action }))
     await screen.findByRole('heading', { name: COPY.changePinScreen.title })
 
-    await user.type(screen.getByTestId('change-pin-current'), '[PIN_USER_1_redacted]')
-    await user.type(screen.getByTestId('change-pin-next'), '4321')
-    await user.type(screen.getByTestId('change-pin-confirm'), '9999')
+    await user.type(screen.getByTestId('change-pin-current'), CURRENT_PIN)
+    await user.type(screen.getByTestId('change-pin-next'), NEW_PIN)
+    await user.type(screen.getByTestId('change-pin-confirm'), MISMATCH_PIN)
     await user.click(screen.getByRole('button', { name: COPY.changePinScreen.submit }))
     expect(await screen.findByText(COPY.changePinScreen.mismatch)).toBeInTheDocument()
     expect(server.countFor('POST', '/api/auth/pin')).toBe(0)
 
     await user.clear(screen.getByTestId('change-pin-confirm'))
-    await user.type(screen.getByTestId('change-pin-confirm'), '4321')
+    await user.type(screen.getByTestId('change-pin-confirm'), NEW_PIN)
     await user.click(screen.getByRole('button', { name: COPY.changePinScreen.submit }))
 
     expect(await screen.findByText('home-marker')).toBeInTheDocument()
     const call = server.calls.find((item) => item.method === 'POST' && item.path === '/api/auth/pin')
-    expect(call?.body).toEqual({ current_pin: '[PIN_USER_1_redacted]', new_pin: '4321' })
+    expect(call?.body).toEqual({ current_pin: CURRENT_PIN, new_pin: NEW_PIN })
     await waitFor(() => expect(screen.queryByText(COPY.pinPrompt.title)).not.toBeInTheDocument())
   })
 })

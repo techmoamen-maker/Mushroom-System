@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createApp } from '../../../../api/index'
 import { createServerContext, type ServerContext } from '../../../../api/lib/context'
 import { hashPin } from '../../../../api/lib/pin'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import { MemoryRepo } from '../../../../api/lib/repo/memory'
 
 const SECRET = 'test-session-secret-0123456789abcdef'
@@ -86,7 +87,7 @@ beforeEach(async () => {
     data: {
       name: 'المدير',
       role: 'owner',
-      pin_hash: hashPin('[PIN_USER_1_redacted]'),
+      pin_hash: hashPin(devPinFor('1')),
       is_active: true,
       last_login_at: null,
       failed_attempts: 0,
@@ -100,7 +101,7 @@ beforeEach(async () => {
     data: {
       name: 'المشغل',
       role: 'harvesting_lead',
-      pin_hash: hashPin('[PIN_USER_4_redacted]'),
+      pin_hash: hashPin(devPinFor('4')),
       is_active: true,
       last_login_at: null,
       failed_attempts: 0,
@@ -193,8 +194,8 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => server.once('listening', resolve))
   const address = server.address() as AddressInfo
   baseUrl = `http://127.0.0.1:${address.port}`
-  ownerToken = await login('1', '[PIN_USER_1_redacted]')
-  leadToken = await login('4', '[PIN_USER_4_redacted]')
+  ownerToken = await login('1', devPinFor('1'))
+  leadToken = await login('4', devPinFor('4'))
 })
 
 afterEach(async () => {

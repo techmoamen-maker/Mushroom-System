@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryRepo } from '../../../../api/lib/repo/memory'
 import { verifyPinHash } from '../../../../api/lib/pin'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import { buildSeedDocs, runSeed } from '../../../../scripts/seed'
 
 function repo(): MemoryRepo {
@@ -161,11 +162,11 @@ describe('P1 seed — documented values', () => {
   })
 
   it('hashes the documented PINs only when --with-documented-pins is requested', () => {
-    const { docs } = buildSeedDocs({ withDocumentedPins: true })
+    const { docs } = buildSeedDocs({ withDevPins: true })
     const user1 = docs.find((d) => d.collection === 'users' && d.id === '1')
     const hash = user1?.data['pin_hash']
     expect(typeof hash).toBe('string')
-    expect(verifyPinHash('[PIN_USER_1_redacted]', hash as string)).toBe(true)
+    expect(verifyPinHash(devPinFor('1'), hash as string)).toBe(true)
     expect(verifyPinHash('0000', hash as string)).toBe(false)
   })
 
@@ -186,13 +187,13 @@ describe('P1 seed — documented values', () => {
 describe('P1 seed — idempotent', () => {
   it('writes 12 documents once, then writes nothing and leaves rev alone', async () => {
     const memory = repo()
-    const first = await runSeed(memory, { withDocumentedPins: true })
+    const first = await runSeed(memory, { withDevPins: true })
     expect(first.written).toBe(12)
     expect(first.unchanged).toBe(0)
     expect(first.counters).toBe('written')
 
     const before = await memory.get('users', '1')
-    const second = await runSeed(memory, { withDocumentedPins: true })
+    const second = await runSeed(memory, { withDevPins: true })
     expect(second.written).toBe(0)
     expect(second.unchanged).toBe(12)
     expect(second.counters).toBe('unchanged')
@@ -207,10 +208,10 @@ describe('P1 seed — idempotent', () => {
 
   it('writes only the document whose content drifted', async () => {
     const memory = repo()
-    await runSeed(memory, { withDocumentedPins: true })
+    await runSeed(memory, { withDevPins: true })
     const greenhouse = await memory.get('greenhouses', '1')
     await memory.update('greenhouses', '1', { name: 'تغيير' }, greenhouse?.rev as number, 'test')
-    const result = await runSeed(memory, { withDocumentedPins: true })
+    const result = await runSeed(memory, { withDevPins: true })
     expect(result.written).toBe(1)
     expect(result.unchanged).toBe(11)
     expect((await memory.get('greenhouses', '1'))?.name).toBe('صوبة 1')

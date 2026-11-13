@@ -4,6 +4,7 @@
 // via owner API is not allowed for locked user creation — use the admin
 // delete endpoint). User is inactive-cleaned via API if possible.
 import { writeFileSync } from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const API = 'https://dynamic-rabbit-776.convex.site/api'
 const results = []
@@ -19,12 +20,12 @@ async function req(method, path, token, { body } = {}) {
   return { status: res.status, json, text }
 }
 
-const login = await req('POST', '/auth/login', null, { body: { user_id: '1', pin: '[PIN_USER_1_redacted]' } })
+const login = await req('POST', '/auth/login', null, { body: { user_id: '1', pin: qaEnv('QA_PIN_USER_1') } })
 const token = login.json?.data?.token
 
 // Create throwaway user via admin endpoint (POST /api/users)
 const create = await req('POST', '/users', token, {
-  body: { name: 'مستخدم قفل QA', role: 'storekeeper', pin: '4321', color: '1976D2', is_active: true },
+  body: { name: 'مستخدم قفل QA', role: 'storekeeper', pin: qaEnv('QA_PIN_TMP_USER'), color: '1976D2', is_active: true },
 })
 results.push({ step: 'create throwaway user', status: create.status, ok: create.status === 201 || create.status === 200, detail: create.text.slice(0, 300) })
 console.log(results[0].ok ? 'PASS' : 'FAIL', 'create user ->', create.status, create.text.slice(0, 200))

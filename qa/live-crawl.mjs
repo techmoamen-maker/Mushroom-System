@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const OUT = 'qa-screenshots'
@@ -58,7 +59,7 @@ async function inspect(label, name) {
   await shot(name)
 }
 
-await login('مؤمن', ['7', '3', '9', '1'])
+await login('مؤمن', qaEnv('QA_PIN_USER_1').split(''))
 await inspect('home', 'crawl-home')
 
 await nav('الصوبات')

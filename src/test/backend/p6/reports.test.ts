@@ -4,6 +4,7 @@ import type { Server } from 'node:http'
 import { createApp } from '../../../../api/index'
 import { createServerContext, type ServerContext } from '../../../../api/lib/context'
 import { hashPin } from '../../../../api/lib/pin'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import { MemoryRepo } from '../../../../api/lib/repo/memory'
 
 const SECRET = 'test-session-secret-0123456789abcdef'
@@ -35,7 +36,7 @@ beforeAll(async () => {
     data: {
       name: 'المدير',
       role: 'owner',
-      pin_hash: hashPin('[PIN_USER_1_redacted]'),
+      pin_hash: hashPin(devPinFor('1')),
       is_active: true,
       last_login_at: null,
       failed_attempts: 0,
@@ -243,7 +244,7 @@ beforeAll(async () => {
   const login = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ user_id: '1', pin: '[PIN_USER_1_redacted]' }),
+    body: JSON.stringify({ user_id: '1', pin: devPinFor('1') }),
   })
   token = ((await login.json()) as { data: { token: string } }).data.token
   // Login itself writes; reports must not.

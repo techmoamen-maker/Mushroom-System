@@ -1,40 +1,43 @@
 'use node'
 
-import { randomBytes, scryptSync } from 'node:crypto'
 import { v } from 'convex/values'
+import { devPinIsFromEnv, devPins } from '../api/lib/dev-pins'
+import { devSaltFor, hashPin } from '../api/lib/pin'
 import { internal } from './_generated/api'
 import { internalAction } from './_generated/server'
 
-const PIN_SALT_BYTES = 16
-const SCRYPT_KEYLEN = 64
-
-const DOCUMENTED_PINS: Record<string, string> = {
-  '1': process.env.PIN_USER_1 ?? '',
-  '2': process.env.PIN_USER_2 ?? '',
-  '3': process.env.PIN_USER_3 ?? '',
-  '4': process.env.PIN_USER_4 ?? '',
+/**
+ * A seed rewrites the four accounts' PIN hashes, so it must never reach a production
+ * deployment by accident. `CONVEX_DEPLOYMENT` is `prod:<name>` in production and
+ * `dev:<name>` in development.
+ */
+function isProduction(): boolean {
+  const deployment = process.env.CONVEX_DEPLOYMENT ?? ''
+  return deployment.startsWith('prod:') || /\bprod\b/i.test(deployment)
 }
 
-function hashPin(pin: string, saltHex?: string): string {
-  const salt = saltHex ?? randomBytes(PIN_SALT_BYTES).toString('hex')
-  const key = scryptSync(pin, salt, SCRYPT_KEYLEN)
-  return `${salt}:${key.toString('hex')}`
-}
-
-/** Same deterministic salt as scripts/seed.ts (dev/test only). */
-function documentedSaltFor(userId: string): string {
-  return hashPin(`salt:${userId}`, '00000000000000000000000000000000').split(':')[1]!.slice(0, 32)
-}
-
-/** Dev-only: seeds the documented test users and baseline master data. */
+/** Dev-only: seeds the test users and baseline master data. */
 export const run = internalAction({
   args: {},
   returns: v.object({ written: v.number(), skipped: v.number() }),
   handler: async (ctx): Promise<{ written: number; skipped: number }> => {
-    const pins = Object.entries(DOCUMENTED_PINS).map(([id, pin]) => ({
+    if (isProduction()) {
+      throw new Error(
+        'Refusing to seed a production deployment. Run this against the dev deployment instead.',
+      )
+    }
+    const pins = Object.entries(devPins()).map(([id, pin]) => ({
       id,
-      pinHash: hashPin(pin, documentedSaltFor(id)),
+      pinHash: hashPin(pin, devSaltFor(id)),
     }))
+    // The PIN is minted inside this action, so it exists nowhere else. Print it once, here, where the
+    // operator running `npx convex run` can read it — never write it to a file. This action refuses to run
+    // against a production deployment, so the value only ever reaches a development deployment's log.
+    for (const [id, pin] of Object.entries(devPins())) {
+      if (!devPinIsFromEnv(id)) {
+        console.log(`seeded PIN for user ${id}: ${pin}`)
+      }
+    }
     const result: { written: number; skipped: number } = await ctx.runMutation(
       internal.seed.seedDev,
       { pins },

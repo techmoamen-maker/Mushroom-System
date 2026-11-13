@@ -4,6 +4,7 @@
 // and deleted at the end, leaving only the closed cycle + its harvest as
 // the lifecycle proof (cycles cannot be deleted by design).
 import { writeFileSync } from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const API = 'https://dynamic-rabbit-776.convex.site/api'
 const results = []
@@ -32,7 +33,7 @@ function record(name, step, res, expect) {
   return ok
 }
 
-const login = await req('POST', '/auth/login', 'x', { body: { user_id: '1', pin: '[PIN_USER_1_redacted]' } })
+const login = await req('POST', '/auth/login', 'x', { body: { user_id: '1', pin: qaEnv('QA_PIN_USER_1') } })
 const token = login.json?.data?.token
 if (!token) { console.error('LOGIN FAILED', login.text); process.exit(1) }
 record('auth', 'owner login + server role', login, [200])

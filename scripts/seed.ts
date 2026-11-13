@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url'
+import { devPinIsFromEnv, devPins } from '../api/lib/dev-pins'
 import { getPinHashes, hasFirebaseCredentials } from '../api/lib/env'
-import { documentedSaltFor, hashPin } from '../api/lib/pin'
+import { devSaltFor, hashPin } from '../api/lib/pin'
 import { MemoryRepo } from '../api/lib/repo/memory'
 import type { ListResult, RepoBackend } from '../api/lib/repo/repo'
 import type { CyclePhase } from '../src/lib/data/schema/conventions'
@@ -24,8 +25,8 @@ export interface SeedDoc {
 }
 
 export interface SeedOptions {
-  /** Dev/test only: use the documented PINs instead of `PIN_HASH_USER_*`. */
-  withDocumentedPins?: boolean
+  /** Dev/test only: use the runtime dev PINs instead of `PIN_HASH_USER_*`. */
+  withDevPins?: boolean
 }
 
 export interface SeedResult {
@@ -33,13 +34,6 @@ export interface SeedResult {
   unchanged: number
   counters: 'written' | 'unchanged'
   pinWarning: string | null
-}
-
-const DOCUMENTED_PINS: Record<string, string> = {
-  '1': process.env.PIN_USER_1 ?? '',
-  '2': process.env.PIN_USER_2 ?? '',
-  '3': process.env.PIN_USER_3 ?? '',
-  '4': process.env.PIN_USER_4 ?? '',
 }
 
 const PHASE_TEMPLATE: Array<{
@@ -60,10 +54,10 @@ function resolvePinHashes(
   options: SeedOptions,
 ): { hashes: Map<string, string>; warning: string | null } {
   const configured = getPinHashes()
-  if (options.withDocumentedPins === true) {
+  if (options.withDevPins === true) {
     const hashes = new Map<string, string>()
-    for (const [id, pin] of Object.entries(DOCUMENTED_PINS)) {
-      hashes.set(id, hashPin(pin, documentedSaltFor(id)))
+    for (const [id, pin] of Object.entries(devPins())) {
+      hashes.set(id, hashPin(pin, devSaltFor(id)))
     }
     return { hashes, warning: null }
   }
@@ -318,9 +312,51 @@ async function nextNumericId(repo: RepoBackend, collection: string): Promise<num
   }
 }
 
+/** The live Convex deployment. Seeding it is never accidental. */
+const PRODUCTION_DEPLOYMENTS = new Set(['dynamic-rabbit-776'])
+
+function isProductionEnvironment(): boolean {
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') {
+    return true
+  }
+  const deployment = process.env.CONVEX_DEPLOYMENT ?? ''
+  return PRODUCTION_DEPLOYMENTS.has(deployment) || /\bprod\b/i.test(deployment)
+}
+
+/**
+ * A seed rewrites the four accounts' PIN hashes and the baseline master data, so it
+ * must never reach a production deployment by accident. `--force-production` is the
+ * operator saying so out loud.
+ */
+function assertSeedIsAllowed(force: boolean): void {
+  if (force || !isProductionEnvironment()) {
+    return
+  }
+  throw new Error(
+    'Refusing to seed a production environment. Re-run with --force-production if that is what you want.',
+  )
+}
+
+/**
+ * The minted PINs, once, on stdout. Nothing writes them to a file and they are not
+ * in the repository — an operator needs them once to log in, then rotates them.
+ */
+function reportDevPins(): void {
+  const minted = Object.entries(devPins()).filter(([id]) => !devPinIsFromEnv(id))
+  if (minted.length === 0) {
+    return
+  }
+  const lines = minted.map(([id, pin]) => `  user ${id}: ${pin}`).join('\n')
+  process.stdout.write(
+    `Seeded dev PINs (shown once, stored nowhere):\n${lines}\nRotate them after the first login.\n`,
+  )
+}
+
 async function main(): Promise<void> {
-  const withDocumentedPins = process.argv.includes('--with-documented-pins')
-  const options: SeedOptions = { withDocumentedPins }
+  const withDevPins = process.argv.includes('--with-dev-pins')
+  const forceProduction = process.argv.includes('--force-production')
+  assertSeedIsAllowed(forceProduction)
+  const options: SeedOptions = { withDevPins }
 
   if (!hasFirebaseCredentials()) {
     // No credentials: prove idempotence in-process against the memory adapter.
@@ -341,6 +377,7 @@ async function main(): Promise<void> {
   const { FirestoreRepo } = await import('../api/lib/repo/firestore')
   const repo = new FirestoreRepo()
   report('seed', await runSeed(repo, options))
+  reportDevPins()
 }
 
 function report(label: string, result: SeedResult): void {

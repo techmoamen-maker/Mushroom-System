@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { documentedSaltFor, hashPin } from '../../../../api/lib/pin'
+import { devSaltFor, hashPin } from '../../../../api/lib/pin'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import {
   data,
   describeResult,
@@ -31,7 +32,7 @@ import {
  *   hash would fail with AUTH_INVALID_PIN.
  */
 
-const OWNER_PIN = '[PIN_USER_1_redacted]'
+const OWNER_PIN = devPinFor('1')
 
 describe('/sync never ships a credential', () => {
   let farm: Farm
@@ -41,7 +42,7 @@ describe('/sync never ships a credential', () => {
   beforeAll(async () => {
     process.env.DEVICE_KEY_PEPPER = 'test-device-pepper-0123456789abcdef'
     farm = await startConvexFarm()
-    storedPinHash = hashPin(OWNER_PIN, documentedSaltFor('1'))
+    storedPinHash = hashPin(OWNER_PIN, devSaltFor('1'))
     const created = await farm.post('/devices', {
       chamber_id: '1',
       name: 'حساس الصوبة',

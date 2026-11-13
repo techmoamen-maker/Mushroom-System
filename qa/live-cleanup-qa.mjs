@@ -1,6 +1,8 @@
 // Removes QA-tagged test records left in production by the live QA scripts.
 // Read-only fallback is NOT used: this script deletes by design. The closed QA
 // cycle stays: the server forbids cycle deletion (remove: null), by design.
+import { qaEnv } from './env.mjs'
+
 const SITE = 'https://dynamic-rabbit-776.convex.site/api'
 const QA = /QA|اختبار|مؤقت|قفل QA/
 
@@ -8,7 +10,7 @@ async function login() {
   const r = await fetch(`${SITE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: '1', pin: '[PIN_USER_1_redacted]' }),
+    body: JSON.stringify({ user_id: '1', pin: qaEnv('QA_PIN_USER_1') }),
   })
   const body = await r.json()
   if (!r.ok) throw new Error(`login failed: ${r.status} ${JSON.stringify(body)}`)

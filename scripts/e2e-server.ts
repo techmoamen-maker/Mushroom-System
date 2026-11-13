@@ -88,7 +88,7 @@ const context = createServerContext({
 
 outer.use(createApp(context))
 
-const seed = await runSeed(repo, { withDocumentedPins: true })
+const seed = await runSeed(repo, { withDevPins: true })
 process.stdout.write(`e2e server: seeded ${String(seed.written)} docs (${String(seed.unchanged)} unchanged)\n`)
 
 outer.listen(PORT, '127.0.0.1', () => {

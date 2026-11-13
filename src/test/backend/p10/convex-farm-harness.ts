@@ -2,7 +2,8 @@ import { convexTest } from 'convex-test'
 import schema from '../../../../convex/schema'
 import { modules } from '../../../../convex/_test_modules.test'
 import { internal } from '../../../../convex/_generated/api'
-import { documentedSaltFor, hashPin } from '../../../../api/lib/pin'
+import { devSaltFor, hashPin } from '../../../../api/lib/pin'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 
 /**
  * The Convex backend, in memory, driven over its own HTTP surface.
@@ -36,12 +37,6 @@ const SESSION_SECRET = 'test-session-secret-0123456789abcdef'
 process.env.SESSION_SECRET = SESSION_SECRET
 
 /** `convex/seed_node.ts:11-16` and `scripts/seed.ts:38-43`, byte for byte. */
-const DOCUMENTED_PINS: Record<string, string> = {
-  '1': '[PIN_USER_1_redacted]',
-  '2': '[PIN_USER_2_redacted]',
-  '3': '[PIN_USER_3_redacted]',
-  '4': '[PIN_USER_4_redacted]',
-}
 
 export interface ApiResult {
   status: number
@@ -93,13 +88,13 @@ export function describeResult(result: ApiResult): string {
 export async function startConvexFarm(): Promise<Farm> {
   const t = createBackend()
 
-  // `api/lib/pin.ts:hashPin(pin, documentedSaltFor(id))` is what `scripts/seed.ts:66` and
+  // `api/lib/pin.ts:hashPin(pin, devSaltFor(id))` is what `scripts/seed.ts:66` and
   // `convex/seed_node.ts:36` both store; `convex/auth_node.ts:21` is the verifier under test. If the
   // two ever drift, the `loginAs('1', …)` at the bottom of this function throws AUTH_INVALID_PIN and
   // every file in this suite dies at `beforeAll` — a pinned hash parity check, not a silent fallback.
-  const pins = Object.entries(DOCUMENTED_PINS).map(([id, pin]) => ({
+  const pins = ['1', '2', '3', '4'].map((id) => ({
     id,
-    pinHash: hashPin(pin, documentedSaltFor(id)),
+    pinHash: hashPin(devPinFor(id), devSaltFor(id)),
   }))
   const seeded = await t.mutation(internal.seed.seedDev, { pins })
   if (seeded.written === 0) {
@@ -160,7 +155,7 @@ export async function startConvexFarm(): Promise<Farm> {
     },
   }
 
-  farm.ownerToken = await farm.loginAs('1', DOCUMENTED_PINS['1'] as string)
+  farm.ownerToken = await farm.loginAs('1', devPinFor('1'))
   return farm
 }
 

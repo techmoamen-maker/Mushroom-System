@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor, mintDevPin } from '../../../../api/lib/dev-pins'
 import { internal } from '../../../../convex/_generated/api'
 import { bodyCapFor, clientHashes, corsOrigin, readJsonBody } from '../../../../convex/gateway'
 import {
@@ -27,16 +28,13 @@ import {
  * 7. CORS reflects only allow-listed origins (our Vercel origins, localhost), never `*`.
  */
 
-const DOC_PINS: Record<string, string> = {
-  '1': '[PIN_USER_1_redacted]',
-  '2': '[PIN_USER_2_redacted]',
-  '3': '[PIN_USER_3_redacted]',
-  '4': '[PIN_USER_4_redacted]',
-}
-
 function sha256HexOf(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
+
+// The correct change-pin case rotates user 4 to a fresh PIN. `'1234'` is trivial and is rejected by
+// validation (`api/lib/validate.ts`), so it must be minted at runtime like every other PIN here.
+const USER4_ROTATED_PIN = mintDevPin()
 
 describe('the lockout counter belongs to the mutation', () => {
   let farm: Farm
@@ -88,7 +86,7 @@ describe('the lockout counter belongs to the mutation', () => {
 
   it('rejects the right PIN on the HTTP surface while the lock stands', async () => {
     const res = await farm.request('POST', '/auth/login', {
-      body: { user_id: '2', pin: DOC_PINS['2'] },
+      body: { user_id: '2', pin: devPinFor('2') },
       token: null,
     })
     expect(res.status, describeResult(res)).toBe(423)
@@ -98,7 +96,7 @@ describe('the lockout counter belongs to the mutation', () => {
   it('counts wrong current PINs at change-pin toward the same lockout', async () => {
     // User 3 is untouched: five wrong current PINs through the session surface must lock the
     // account exactly like five wrong logins did for user 2.
-    const token = await farm.loginAs('3', DOC_PINS['3']!)
+    const token = await farm.loginAs('3', devPinFor('3'))
     for (let n = 0; n < 5; n += 1) {
       const res = await farm.request('POST', '/auth/pin', {
         body: { current_pin: '0000', new_pin: '1234' },
@@ -117,14 +115,14 @@ describe('the lockout counter belongs to the mutation', () => {
 
   it('an authenticated correct change-pin still works and clears the strikes', async () => {
     // User 4: the same path with the right current PIN succeeds and resets the counter.
-    const token = await farm.loginAs('4', DOC_PINS['4']!)
+    const token = await farm.loginAs('4', devPinFor('4'))
     const wrong = await farm.request('POST', '/auth/pin', {
       body: { current_pin: '0000', new_pin: '1234' },
       token,
     })
     expect(errorCode(wrong)).toBe('AUTH_INVALID_PIN')
     const right = await farm.request('POST', '/auth/pin', {
-      body: { current_pin: DOC_PINS['4'], new_pin: '1234' },
+      body: { current_pin: devPinFor('4'), new_pin: USER4_ROTATED_PIN },
       token,
     })
     expect(right.status, describeResult(right)).toBe(204)
@@ -178,7 +176,7 @@ describe('idempotency keys are scoped to the caller and the route', () => {
 
     // A different user (the second owner) with the same client key and a different body must get
     // its own invoice: once the key was global, this was IDEMPOTENCY_MISMATCH across users.
-    const secondToken = await farm.loginAs('2', DOC_PINS['2']!)
+    const secondToken = await farm.loginAs('2', devPinFor('2'))
     const second = await farm.request('POST', '/invoices', {
       body: invoiceBody('second owner intent'),
       token: secondToken,

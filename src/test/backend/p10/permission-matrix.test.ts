@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import {
   PERMISSIONS,
   ROLE_PERMISSIONS,
@@ -171,8 +172,8 @@ describe('the matrix a session actually gets from the Convex server', () => {
 
   beforeAll(async () => {
     farm = await startConvexFarm()
-    supervisorToken = await farm.loginAs('3', '[PIN_USER_3_redacted]')
-    leadToken = await farm.loginAs('4', '[PIN_USER_4_redacted]')
+    supervisorToken = await farm.loginAs('3', devPinFor('3'))
+    leadToken = await farm.loginAs('4', devPinFor('4'))
     const created = await farm.post('/expenses', maintenanceExpense(1000, 'draft', 'matrix-approval'))
     expect(created.status, describeResult(created)).toBe(201)
     draftExpenseId = data<{ id: string }>(created).id
@@ -189,7 +190,7 @@ describe('the matrix a session actually gets from the Convex server', () => {
   // action, `convex/auth_node.ts:166`), as do the two logins in `beforeAll`.
   it('issues each signed-in role exactly the permissions the plan grants it', async () => {
     const owner = data<LoginBody>(
-      await farm.request('POST', '/auth/login', { body: { user_id: '1', pin: '[PIN_USER_1_redacted]' }, token: null }),
+      await farm.request('POST', '/auth/login', { body: { user_id: '1', pin: devPinFor('1') }, token: null }),
     )
     const supervisor = tokenPayload(supervisorToken)
     const lead = tokenPayload(leadToken)

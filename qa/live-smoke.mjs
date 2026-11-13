@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
+import { qaEnv } from './env.mjs'
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 fs.mkdirSync('qa-screenshots', { recursive: true })
@@ -16,7 +17,7 @@ await page.screenshot({ path: 'qa-screenshots/live-login.png', fullPage: true })
 console.log('title:', await page.title())
 console.log('role buttons:', await page.getByTestId('lock-role-grid').getByRole('button').allTextContents())
 await page.getByTestId('lock-role-grid').getByRole('button').filter({ hasText: 'مؤمن' }).click()
-for (const d of ['7','3','9','1']) await page.keyboard.press(d)
+for (const d of qaEnv('QA_PIN_USER_1')) await page.keyboard.press(d)
 await page.keyboard.press('Enter')
 await page.waitForTimeout(6000)
 await page.screenshot({ path: 'qa-screenshots/live-owner-home.png', fullPage: true })

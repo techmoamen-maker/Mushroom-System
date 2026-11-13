@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import {
   data,
   describeResult,
@@ -47,7 +48,7 @@ import {
  */
 
 const SUPERVISOR_ID = '3'
-const SUPERVISOR_PIN = '[PIN_USER_3_redacted]'
+const SUPERVISOR_PIN = devPinFor('3')
 /** The amount p8 uses: inside the supervisor's 200 000 ceiling (`convex/seed.ts:144`), so the guard
  * under test is the collection door, not the limit. */
 const AMOUNT = 50_000

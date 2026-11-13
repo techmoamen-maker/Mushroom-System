@@ -4,8 +4,7 @@
 // - login + Change PIN flow
 // - every report opens
 // - refresh button visible feedback
-import dotenv from 'dotenv'
-dotenv.config({ path: '.env.qa' })
+import { qaEnv } from './env.mjs'
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
@@ -51,7 +50,7 @@ async function go(page, path) {
 // ---------- OWNER: logo + change-pin + reports + refresh ----------
 {
   const { context, page } = await newContext('owner-extended')
-  await login(page, 'مؤمن', process.env.QA_PIN_USER_1)
+  await login(page, 'مؤمن', qaEnv('QA_PIN_USER_1'))
 
   // Logo byte-identity vs original
   const logoResp = await page.request.get(`${BASE}/brand/mushroom-logo-original.jpg`)
@@ -68,9 +67,9 @@ async function go(page, path) {
   const isChangePinPage = (await page.locator('main').innerText().catch(() => '')).includes('تغيير الـ PIN')
   result.changePinPageLoaded = isChangePinPage
   if (isChangePinPage) {
-    await page.getByTestId('change-pin-current').fill(process.env.QA_PIN_USER_1)
-    await page.getByTestId('change-pin-next').fill(process.env.QA_PIN_USER_1_NEXT)
-    await page.getByTestId('change-pin-confirm').fill(process.env.QA_PIN_USER_1_NEXT)
+    await page.getByTestId('change-pin-current').fill(qaEnv('QA_PIN_USER_1'))
+    await page.getByTestId('change-pin-next').fill(qaEnv('QA_PIN_USER_1_NEXT'))
+    await page.getByTestId('change-pin-confirm').fill(qaEnv('QA_PIN_USER_1_NEXT'))
     await page.getByRole('button', { name: 'حفظ الـ PIN الجديد' }).click()
     await page.waitForTimeout(2000)
     result.changePinAttempted = true
@@ -79,7 +78,7 @@ async function go(page, path) {
     const loginRes = await fetch(`${SITE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: '1', pin: process.env.QA_PIN_USER_1_NEXT }),
+      body: JSON.stringify({ user_id: '1', pin: qaEnv('QA_PIN_USER_1_NEXT') }),
     })
     const loginJson = await loginRes.json()
     const t = loginJson?.data?.token
@@ -87,7 +86,7 @@ async function go(page, path) {
       await fetch(`${SITE}/auth/pin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
-        body: JSON.stringify({ current_pin: process.env.QA_PIN_USER_1_NEXT, new_pin: process.env.QA_PIN_USER_1 }),
+        body: JSON.stringify({ current_pin: qaEnv('QA_PIN_USER_1_NEXT'), new_pin: qaEnv('QA_PIN_USER_1') }),
       })
     }
     result.changePinRestored = true
@@ -120,7 +119,7 @@ async function go(page, path) {
 }
 
 // ---------- OTHER ROLES: reports open ----------
-for (const [name, pin, role] of [['محمود', process.env.QA_PIN_USER_2, 'owner-mahmoud'], ['المشرف المناوب', process.env.QA_PIN_USER_3, 'supervisor'], ['المشغل الفني', process.env.QA_PIN_USER_4, 'technical-operator']]) {
+for (const [name, pin, role] of [['محمود', qaEnv('QA_PIN_USER_2'), 'owner-mahmoud'], ['المشرف المناوب', qaEnv('QA_PIN_USER_3'), 'supervisor'], ['المشغل الفني', qaEnv('QA_PIN_USER_4'), 'technical-operator']]) {
   const { context, page } = await newContext(role)
   await login(page, name, pin)
   const reportResults = {}

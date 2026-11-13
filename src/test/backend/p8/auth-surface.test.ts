@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { mintDevPin } from '../../../../api/lib/dev-pins'
 import { addDeviceFixture, data, errorDetails, errorCode, startFarm, type Farm } from './farm-harness'
 
 /**
@@ -12,8 +13,10 @@ import { addDeviceFixture, data, errorDetails, errorCode, startFarm, type Farm }
  * so it must not appear in an audit row or on the lock screen that lists the farm's users.
  */
 
-const OLD_PIN = '[PIN_USER_X_redacted]'
-const NEW_PIN = '8123'
+// These users are created by this test, so their PINs are minted at runtime (never literals).
+// Two separate calls → two different values (old vs new PIN).
+const OLD_PIN = mintDevPin()
+const NEW_PIN = mintDevPin()
 
 function ingest(deviceKey: string, offsetSeconds: number) {
   return {
@@ -222,7 +225,7 @@ describe('a PIN stays out of the record', () => {
   it('leaves neither the old nor the new PIN in any audit row or lock-screen tile', async () => {
     const audit = await auditPage()
     expect(audit.status).toBe(200)
-    // A bare four-digit *value*, quoted: a scrypt hash is 64+ hex characters, so `"[PIN_USER_X_redacted]"` can only
+    // A bare four-digit *value*, quoted: a scrypt hash is 64+ hex characters, so a quoted PIN can only
     // ever be a PIN standing alone. Searching the raw substring would flag a hash that happens to
     // contain those digits, which makes this a coin flip rather than a gate.
     const serialised = JSON.stringify(audit.body)

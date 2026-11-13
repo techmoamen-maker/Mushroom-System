@@ -14,7 +14,7 @@
     <!-- First paint = Lock screen: warm the Convex API origin and the lock
          badge before React renders, shaving a round-trip off LCP. -->
     <link rel="preconnect" href="https://dynamic-rabbit-776.convex.site" crossorigin />
-    <link rel="preload" href="/mushroom-badge-128.webp" as="image" type="image/webp" />
+    <link rel="preload" href="/mushroom-badge-128.webp" as="image" type="image/webp" fetchpriority="high" />
 
     <meta name="theme-color" content="#081b10" />
 
@@ -29,9 +29,9 @@
          flip these back to https://mushroom-system-app.vercel.app/. -->
     <meta property="og:title" content="Mushroom System | نظام مزارع الفطر" />
     <meta property="og:description" content="نظام الإدارة المتكامل والأول لمزارع الفطر: تتبع دورات الإنتاج والنمو بالكامل، مراقبة المعايير والظروف البيئية، تحليل الأرباح والمبيعات، وإدارة المصروفات بدقة واحترافية متناهية." />
-    <meta property="og:image" content="https://mushroom-system-app-phi.vercel.app/og-image.png" />
+    <meta property="og:image" content="https://mushroom-system-app.vercel.app/og-image.png" />
     <meta property="og:image:type" content="image/png" />
-    <meta property="og:url" content="https://mushroom-system-app-phi.vercel.app/" />
+    <meta property="og:url" content="https://mushroom-system-app.vercel.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ar_EG" />
     
@@ -39,7 +39,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Mushroom System | نظام مزارع الفطر" />
     <meta name="twitter:description" content="نظام الإدارة المتكامل والأول لمزارع الفطر: تتبع دورات الإنتاج والنمو بالكامل، مراقبة المعايير والظروف البيئية، تحليل الأرباح والمبيعات، وإدارة المصروفات بدقة واحترافية متناهية." />
-    <meta name="twitter:image" content="https://mushroom-system-app-phi.vercel.app/og-image.png" />
+    <meta name="twitter:image" content="https://mushroom-system-app.vercel.app/og-image.png" />
   </head>
   <body class="h-full text-ink antialiased selection:bg-brand-100 selection:text-brand-900">
     <div id="root" class="h-full"></div>

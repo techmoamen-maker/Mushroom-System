@@ -2,9 +2,12 @@ node_modules/
 dist/
 coverage/
 *.log
-.env
-.env.*
+
+# Every env file is ignored by default; the two templates below are the exceptions and
+# they must come after the blanket rule, because the last matching pattern wins.
+.env*
 !.env.example
+!.env.qa.example
 *firebase-adminsdk*.json
 .firebase/
 .vercel/
@@ -25,5 +28,4 @@ test-results/
 playwright-report/
 blob-report/
 .vercel
-.env*
 .qa-profile-*/

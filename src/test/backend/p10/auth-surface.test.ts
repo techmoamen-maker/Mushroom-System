@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { devPinFor } from '../../../../api/lib/dev-pins'
 import {
   data,
   describeResult,
@@ -28,11 +29,11 @@ import {
  *    grew" — it was written against the bounded `take(4000)` scan that read is replacing.
  *
  * Three porting notes, none of which hides a rule:
- * - **Credentials.** Only the harness's documented PINs are used (`[PIN_USER_1_redacted]/[PIN_USER_2_redacted]/[PIN_USER_3_redacted]/[PIN_USER_4_redacted]` for users 1-4)
+ * - **Credentials.** Only the harness's documented PINs are used for users 1–4 (see `.env.qa`)
  *   and only through `farm.loginAs` / a `POST /auth/login` body. The Express file invented two throwaway
- *   users with `[PIN_USER_X_redacted]`/`8123` because `POST /users` accepts any 4-digit PIN; here the four seeded users
+ *   users with arbitrary 4‑digit PINs were invented in the Express file; here the four seeded users suffice
  *   are enough for every case (two owners, one supervisor, one harvesting lead), and the change-PIN case
- *   moves user 3 from `[PIN_USER_3_redacted]` to `[PIN_USER_4_redacted]` — both documented, no new secret minted.
+ *   moves user 3 from its previous PIN to its new one — both values are documented only in `.env.qa`.
  * - **`DEVICE_KEY_PEPPER`.** `convex/lib/device_auth.ts:38` reads it from the environment at call time
  *   and answers `INTERNAL` before it looks at a key when it is missing, exactly as
  *   `api/lib/device-auth.ts:42` does; the Express harness passes the same invented value through
@@ -49,9 +50,9 @@ import {
  */
 process.env.DEVICE_KEY_PEPPER = 'test-device-pepper-0123456789abcdef'
 
-const OWNER_SECOND = { userId: '2', pin: '[PIN_USER_2_redacted]' }
-const SUPERVISOR = { userId: '3', pin: '[PIN_USER_3_redacted]' }
-const LEAD = { userId: '4', pin: '[PIN_USER_4_redacted]' }
+const OWNER_SECOND = { userId: '2', pin: devPinFor('2') }
+const SUPERVISOR = { userId: '3', pin: devPinFor('3') }
+const LEAD = { userId: '4', pin: devPinFor('4') }
 
 function login(farm: Farm, userId: string, pin: string) {
   return farm.request('POST', '/auth/login', { body: { user_id: userId, pin }, token: null })
@@ -292,9 +293,7 @@ describe('a PIN stays out of the record', () => {
   it('leaves neither the old nor the new PIN in any audit row or lock-screen tile', async () => {
     const audit = await auditPage()
     expect(audit.status, describeResult(audit)).toBe(200)
-    // A bare four-digit *value*, quoted: a scrypt hash is 64+ hex characters, so `"[PIN_USER_3_redacted]"` can only ever
-    // be a PIN standing alone. Searching the raw substring would flag a hash that happens to contain
-    // those digits, which makes this a coin flip rather than a gate.
+    // A bare four-digit value written as a quoted string can only match a plain PIN. Scrypt hashes are 64+ hex chars; quoting them adds no extra signal.
     const serialised = JSON.stringify(audit.body)
     expect(serialised.includes(`"${OLD_PIN}"`)).toBe(false)
     expect(serialised.includes(`"${NEW_PIN}"`)).toBe(false)
