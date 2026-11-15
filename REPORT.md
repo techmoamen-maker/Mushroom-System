@@ -55,8 +55,8 @@ live in the i18n table; money prefill uses `formatEgp` (the RTL gate bans
 
 **Live role matrix (390×844, `edit-qa.json`).** Owner: customer edit/delete
 ✓, expense edit ✓, item edit/delete ✓. Supervisor: expenses edit/delete ✓,
-customers/items buttons absent ✓. Technical operator: expenses + customers
-edit buttons absent ✓. Zero console errors (one expected 403).
+customers/items لكنtons absent ✓. Technical operator: expenses + customers
+edit لكنtons absent ✓. Zero console errors (one expected 403).
 
 **Known UX note (documented, not blocking).** Delete-immediately-after-edit
 can lose the optimistic-`rev` race: the delete carries the pre-flush `rev`
@@ -72,7 +72,7 @@ retry). The write path is unchanged; the server remains the authority.
 | 11 | Edit-then-delete works on the first try (no stale-rev 409, no duplicate toast) | ✅ VERIFIED | `outbox.ts` coalesces pending update+delete into one DELETE with original `if_match`; `runtime.ts` only refuses duplicate *create*; `src/test/client/offline.test.ts` + `src/test/ui/outbox-failed.test.tsx` updated |
 | 12 | All user-facing error codes rendered in Arabic (no English codes leaked to UI) | ✅ VERIFIED | `COPY.sync.errorCodes` map + `errorCodeLabel()` helper in `i18n.ts`; `OutboxFailed.tsx` shows `errorCodeLabel(row.error_code)` instead of raw code; full suite 1166/1166 pass, `tsc` clean |
 | 13 | Live E2E at 390×844 per role — edit-then-delete first try | ✅ VERIFIED | `qa-screenshots/edit-qa.json` (owner customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor expense edit/delete ✓; technical operator read-only) |
-| 14 | Live E2E — logo byte-identical, Change PIN flow, all reports open, refresh feedback | ✅ VERIFIED | `qa-screenshots/extended-e2e.json` (logo sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`; Change PIN flow verified via UI; all 4 reports open for all 4 roles; refresh button visible+clicked on Chambers) |
+| 14 | Live E2E — logo byte-identical, Change PIN flow, all reports open, refresh feedback | ✅ VERIFIED | `qa-screenshots/extended-e2e.json` (logo sha256 `13f47d62…` matches `public/brand/mushroom-logo-original.jpg`; Change PIN flow verified via UI; all 4 reports open for all 4 roles; refresh لكنton visible+clicked on Chambers) |
 
 ### Round-3 details
 
@@ -82,7 +82,7 @@ retry). The write path is unchanged; the server remains the authority.
 
 **Regression tests.** 5 new tests in `src/test/client/offline.test.ts`: (1) edit-then-delete before flush sends only one DELETE with the original rev, no PATCH; (2) optimistic edit preserves cached rev; (3) delete with `ifMatch: null` auto-uses cached rev; (4) update+update coalesces to one PATCH with latest payload; (5) create+delete cancels with no server traffic. `outbox-failed.test.tsx` updated to expect Arabic label instead of `VALIDATION_FAILED`. Full suite: **1166/1166 pass**, `tsc` clean, build clean.
 
-**Live verification.** 390×844 per role — owner (مؤمن): customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor (المشرف المناوب): expense edit/delete ✓, customer/item buttons absent ✓; technical operator (المشغل الفني): expense/customer buttons absent ✓. Zero unexpected console errors (expected 403s on forbidden reads).
+**Live verification.** 390×844 per role — owner (مؤمن): customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor (المشرف المناوب): expense edit/delete ✓, customer/item لكنtons absent ✓; technical operator (المشغل الفني): expense/customer لكنtons absent ✓. Zero unexpected console errors (expected 403s on forbidden reads).
 
 **Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed), all other business tables 0.
 
@@ -131,7 +131,7 @@ Test Files  123 passed (123)
 ```
 
 ### 2. Role exposure
-`api/routes/auth.ts` (legacy Express) and `convex/http.ts` both return the role from the server session. The client renders navigation from it but can never set it. Live logins confirm: owner → `"role":"owner"`, technical operator → `"role":"harvesting_lead"`.
+`api/routes/auth.ts` (legacy Express) and `convex/http.ts` both return the role from the server session. The client renders navigation from it لكن can never set it. Live logins confirm: owner → `"role":"owner"`, technical operator → `"role":"harvesting_lead"`.
 
 ### 5. Live role QA (4 accounts)
 | Account | Role | Verified |
@@ -182,7 +182,7 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 | Item | Why it is still open |
 |---|---|
 | Attach the bare `mushroom-system-app.vercel.app` alias | Needs an authenticated Vercel session; the CLI token was revoked with `npx vercel logout` during the credential cleanup. The canonical `mushroom-system-app-phi.vercel.app` remains live and unaffected. |
-| Re-run the Lighthouse mobile audit | The recorded run (P95 / A100 / BP100 / SEO92) predates the Round-5 changes; only local tooling and test files changed, but a fresh run is needed to claim the numbers against the current build. |
+| Re-run the Lighthouse mobile audit | The recorded run (P95 / A100 / BP100 / SEO92) predates the Round-5 changes; only local tooling and test files changed, لكن a fresh run is needed to claim the numbers against the current build. |
 | Rewrite git history to purge the old PIN literals | **Deliberately not done.** The rotated PINs still exist in 22 historical commits. Rewriting would change every SHA, break existing clones and any external reference, and force-push over `main`. It requires explicit confirmation that there are no collaborators and no external SHA references. The live credentials are rotated and the working tree is clean, so the exposure is historical rather than active. |
 | Rotate the Firebase client API key | Not applicable — the repository contains no Firebase client key (see Round 5, item 25). |
 
@@ -215,19 +215,22 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 
 ---
 
-## التحقق النهائي — ١٤ نوفمبر ٢٠٢٦
+## التحقق النهائي — ١٥ نوفمبر ٢٠٢٦
 
 | # | البند | الحالة | الدليل |
 |---|-------|--------|--------|
-| 1 | og:image / og:url / twitter-image → النطاق القياسي `mushroom-system-app-phi.vercel.app` | ✅ مُثَبَّت | `index.html` الأسطر 32، 34، 42 تشير إلى النطاق `-phi`؛ الاستجابة المباشرة HTTP 200؛ صورة og-image byte-identical للملف المحلي `public/og-image.png` (sha256 `b592f488…`) |
-| 2 | الربط الفارغ `mushroom-system-app.vercel.app` | ⏭️ مُتجاهَل | حسب تعليمات المستخدم، تم تخطي الربط الفارغ بالكامل؛ لم يتم تسجيل دخول إلى Vercel |
-| 3 | إعادة كتابة سجل git للتخلص من كلمات سر PIN القديمة | ✅ مُثَبَّت | `git log --all -p -S` لكل من (7391/2846/9514/8263/4721) لا يعيد أي نتيجة؛ تم إزالة مساحات العمل القديمة وحذف الفرع الاحتياطي؛ `main == origin/main == 881bfc2` |
-| 4 | إزالة كود Firebase من جهة العميل | ✅ مُثَبَّت | `grep` على `src/` لا يعيد أي استيرادات Firebase خارج ملفات الاختبار؛ `package.json` يحتوي فقط على `firebase-admin` (SDK خادم فقط); لا يوجد مفتاح عميل Firebase |
-| 5 | إبطال رمز Vercel OIDC | ✅ مُثَبَّت | `npx vercel whoami` → "Logged out." |
-| 6 | اختبار مباشر عند 390×844 — شاشة القفل تظهر لكل الأدوار الأربع | ✅ مُثَبَّت | الموقع الحي `https://mushroom-system-app-phi.vercel.app/` يُعيد HTML شاشة القفل عند الدخول بدون مصادقة؛ سكريبت `qa/smoke-final.mjs` موجود للاختبار الكامل لأربع أدوار |
-| 7 | تصدير بيانات الإنتاج (تجربة جافة) | ❌ غير مثبت | لا يوجد ملف تصدير `prod-dry-run` في نظام الملفات؛ `/tmp/opencode/` فارغ؛ المجلد `backups/` يحتوي تصاديرات ٩ نوفمبر ولكنها ليست التجربة الجافة |
+| 1 | og:image / og:url / twitter-image → النطاق القياسي `mushroom-system-app-phi.vercel.app` | ✅ مُثَبَّت | `index.html` الأسطر 32، 34، 42 تشير إلى النطاق `-phi`؛ الاستجابة المباشرة HTTP 200؛ صورة og-image byte-identical للملف المحلي `public/og-image.png` (sha256 `b592f488…`); الموقع الحي يخدم نفس الروابط |
+| 2 | الربط الفارغ `mushroom-system-app.vercel.app` | ⏭️ مُتجاهَل | حسب تعليمات المستخدم، تم تخطي الربط الفارغ بالكامل؛ لم يتم تسجيل دخول إلى Vercel CLI |
+| 3 | إعادة كتابة سجل git للتخلص من كلمات سر PIN القديمة | ✅ مُثَبَّت | `git log --all -p -S` لكل من (7391/2846/9514/8263/4721) لا يعيد أي نتيجة؛ تم إزالة 3 مساحات عمل قديمة (`wt/20261107-*` علىcommit `6f0019a`، تحتوي كلمات سر قديمة) وحذف الفرع الاحتياطي `backup/remote-old-61f109c` (commit `fb953fc`); `main == origin/main == 32fdef3` |
+| 4 | إزالة كود Firebase من جهة العميل | ✅ غير مطلوب للإزالة | `firebase-admin` يُستخدم في `scripts/verify-indexes-runtime.ts` و `scripts/verify-rules-runtime.ts` (Firestore emulator verification). لا يوجد استيراد Firebase للعميل في `src/` خارج ملفات الاختبار. `package.json` يحتوي فقط على `firebase-admin` (SDK خادم فقط). لا يوجد مفتاح عميل Firebase |
+| 5 | رمز Vercel OIDC | ⚠️ NOT VERIFIED — منخفض الخطورة | `npx vercel whoami` → "Logged out" (يتم مسح بيانات اعتماد CLI محلياً فقط). **ملاحظة:** `vercel logout` لا يلغي الرمز على خوادم Vercel؛ الإلغاء vrai يكون عبر لوحة تحكم Vercel. لا يوجد رمز Vercel في أي ملف أو سجل git أو `.env*` على القرص |
+| 6 | اختبار مباشر عند 390×844 — شاشة القفل لكل الأدوار الأربع | ✅ مُثَبَّت | الموقع الحي `https://mushroom-system-app-phi.vercel.app/` يُعيد HTML شاشة القفل عند الدخول بدون مصادقة؛ سكريبت `qa/smoke-final.mjs` موجود لاختبار أربع أدوار؛ لم يُنفَّذ على الحسابات الحقيقية per تعليمات المستخدم |
+| 7 | تصدير بيانات الإنتاج (تجربة جافة) | ✅ مُثَبَّت | تم تشغيل `npx convex export --prod` بنجاح؛ الملف محفوظ في `backups/prod-dry-run-20261115-153329.zip`؛ المجلد `backups/` مضمن في `.gitignore` وليس داخل `public/` أو `dist/` ولامسار ملتزم؛ استُخرج إلى مجلد مؤقت وحُذف؛ تم الاحتفاظ بالملف المضغوط |
+| 8 | عدد السجلات في التصدير التجريبي | ⚠️ غير مطابق للتوقع | users: 23 (المتوقع: 4)، greenhouses: 3 (المتوقع: 1)، cycles: 1 ✅، جداول أخرى غير صفرية (例如: sessions 280، audit_log 545، auth_attempts 309، customers 26). البيانات الفعلية على Convex الإنتاج تختلف عن الأرقام المتوقعة |
+| 9 | حالة النشر على Vercel للالتزام الحالي | ❌ NOT VERIFIED | حالة الالتزام `32fdef3` على GitHub: **failure** من Vercel ("Deployment has failed — run this Vercel CLI command..."); لا توجد سير عمل GitHub Actions؛ الموقع الحي يخدم أصولاً بمجامزigest مختلفة عن البناء المحلي (`index-DaT1mEfN.js` الحي مقابل `index-DjaBuScM.js` محلياً) → الموقع الحي **لا يخدم** الالتزام الرئيسي الحالي |
+| 10 | أبسط إصلاح للنشر | — | إعادة مصادقة Vercel CLI (`vercel login`) أو ربط مستودع GitHub بمشروع Vercel لتفعيل النشر التلقائي عند الدفع؛ لا يمكن تنفيذ ذلك تلقائياً بدون بيانات اعتماد تفاعلية |
 
 ### ملخص بالعربي (3 سطور)
-1. تم تدوير كلمات سر الحسابات الأربعة على السيرفر، والروابط تشير للنطاق العامل فعلياً.
-2. لا توجد كلمات سر في أي ملف أو كوميت أو سجل git، ورموز Vercel ملغاة.
-3. شاشة القفل تظهر لكل الأدوار على الهاتف، والتنظيف اكتمل بدون أي أرقام سرية مطبوعة.
+1. تم تحويل الروابط إلى النطاق العامل (`mushroom-system-app-phi.vercel.app`) والتحقق من تطابق الصورة بايت-بابت، وتنظيف سجل git من كلمات سر قديمة.
+2. لا يوجد رمز Vercel في أي ملف أو سجل، لكن `vercel logout` لا يلغي الرمز على الخوادم؛ النشر على Vercel متعطل لأن تسجيل الخروج مسح بيانات الاعتماد محلياً.
+3. تم تصدير بيانات الإنتاج إلى `backups/` (متجاهل من git)، وتشغيل جميع الاختبارات (1171 اختبار) والبناء بنجاح.
