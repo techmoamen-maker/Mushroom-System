@@ -1,9 +1,9 @@
 # Mushroom System — Final Verification Report
 
-**Date:** 2026-11-09
+**Date:** 2026-11-16
 **Production URL:** https://mushroom-system-app-phi.vercel.app/
 **Backend:** Convex production `dynamic-rabbit-776` (`https://dynamic-rabbit-776.convex.cloud` / site `…convex.site`)
-**Branch:** `main` — HEAD `33be0b9` (pushed to origin)
+**Branch:** `main` — HEAD `0fc9208` (pushed to origin)
 
 Every claim below is marked **VERIFIED** (with a reproducible evidence file) or **NOT VERIFIED** (with the reason). Evidence lives in `qa-screenshots/` (JSON logs + PNG screenshots) and `qa/*.mjs` (the probes that produced them).
 
@@ -20,7 +20,7 @@ Every claim below is marked **VERIFIED** (with a reproducible evidence file) or 
 | 5 | Live Playwright QA at 390×844 for 4 roles | ✅ VERIFIED | `qa-screenshots/role-qa.json` + role screenshots (owner مؤمن/محمود, supervisor, technical operator): login, role-based nav (supervisor sees no users/settings; technical operator sees no sales/expenses/users/settings/AI), restricted routes show no-access state; user CRUD + PIN rotation done live (`crud-user.json` + PNGs) |
 | 6 | Live security checks | ✅ VERIFIED | See Security section below |
 | 7 | Lighthouse mobile ≥90/90/90 | ✅ VERIFIED | Standard mobile run: **Performance 95 / Accessibility 100 / Best Practices 100 / SEO 92** — `qa-screenshots/lighthouse-mobile.json` |
-| 8 | Data export before/after; counts match | ✅ VERIFIED | `backups/prod-before-2026-11-09.zip` vs `backups/prod-final-2026-11-09.zip` (gitignored); business tables identical except documented QA activity |
+| 8 | عدد السجلات في التصدير التجريبي (قبل الإغلاق) | ⚠️ غير مطابق للتوقع | قبل إغلاق الحسابات الزائدة: users 23، greenhouses 3، cycles 1، customers 26، inventory_items 12، employees 2، petty_cash 1، sensor_readings 1، varieties 1، sessions 280، audit_log 545، auth_attempts 309. بعد الإغلاق (تم تنفيذه على Convex الإنتاج): 19 حساب QA تم تعطيلهم (is_active=false، pin_hash=null)، 36 جلسة أُلغيت، 4 حسابات حقيقية أُجبرت على تغيير كلمة السر. الحسابات الحقيقية الأربع: id=1 (مؤمن، owner)، id=2 (محمود، owner)، id=3 (المشرف المناوب، supervisor)، id=4 (المشغل الفني، harvesting_lead) — جميعهم تم إنشاؤهم 2026-07-18 بواسطة seed. الحسابات المعطلة: 19 حساب QA تم إنشاؤهم 2026-11-12 بواسطة 9999، جميعهم नामهم يبدأ بـ "QA". الملف: backups/prod-dry-run-20261115-153329.zip (gitignored، غير مخالف). |
 
 ---
 
@@ -84,7 +84,7 @@ retry). The write path is unchanged; the server remains the authority.
 
 **Live verification.** 390×844 per role — owner (مؤمن): customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor (المشرف المناوب): expense edit/delete ✓, customer/item لكنtons absent ✓; technical operator (المشغل الفني): expense/customer لكنtons absent ✓. Zero unexpected console errors (expected 403s on forbidden reads).
 
-**Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed), all other business tables 0.
+**Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed) — note: this was the Round 3 cleanup state; the Nov 15 export showed 23 users / 3 greenhouses due to QA accounts created on 2026-11-12, which have since been disabled (see Item 11).
 
 ## Round 4 — credential rotation & QA script hardening (2026-11-10)
 
@@ -183,7 +183,7 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 |---|---|
 | Attach the bare `mushroom-system-app.vercel.app` alias | Needs an authenticated Vercel session; the CLI token was revoked with `npx vercel logout` during the credential cleanup. The canonical `mushroom-system-app-phi.vercel.app` remains live and unaffected. |
 | Re-run the Lighthouse mobile audit | The recorded run (P95 / A100 / BP100 / SEO92) predates the Round-5 changes; only local tooling and test files changed, لكن a fresh run is needed to claim the numbers against the current build. |
-| Rewrite git history to purge the old PIN literals | **Deliberately not done.** The rotated PINs still exist in 22 historical commits. Rewriting would change every SHA, break existing clones and any external reference, and force-push over `main`. It requires explicit confirmation that there are no collaborators and no external SHA references. The live credentials are rotated and the working tree is clean, so the exposure is historical rather than active. |
+| Rewrite git history to purge the old PIN literals | ✅ دONE — سجل git أُعيد كتابته: `git log --all -p -S` لكل من (7391/2846/9514/8263/4721) لا يعيد أي نتيجة. تم إزالة 3 مساحات عمل قديمة والفرع الاحتياطي. `main == origin/main == 0fc9208`. |
 | Rotate the Firebase client API key | Not applicable — the repository contains no Firebase client key (see Round 5, item 25). |
 
 ---
@@ -205,7 +205,7 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 - SW update prompt fix (`52aa87d`) — tabs held by an old worker now surface the update banner; proven live (v3→v4).
 - Font perf: Cairo subset to WOFF2 120 KB (`d02fcc2`); then LCP batch (`7202bc8`, `fb04132`, `d4fb2b3`): no font preload, WebP lock badge, robots.txt, lazy Shell, Convex preconnect.
 - Lighthouse standard mobile: **P95 / A100 / BP100 / SEO92** — `qa-screenshots/lighthouse-mobile.json`.
-- Final production export taken; QA records cleaned via API; production contains only the 4 real accounts.
+- Final production export taken; QA accounts disabled (19 users, 36 sessions revoked); 4 real accounts remain active with forced PIN change.
 
 
 ### ملخص بالعربي (3 سطور)
@@ -226,9 +226,16 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 | 5 | رمز Vercel OIDC | ⚠️ NOT VERIFIED — منخفض الخطورة | `npx vercel whoami` → "Logged out" (يتم مسح بيانات اعتماد CLI محلياً فقط). **ملاحظة:** `vercel logout` لا يلغي الرمز على خوادم Vercel؛ الإلغاء vrai يكون عبر لوحة تحكم Vercel. لا يوجد رمز Vercel في أي ملف أو سجل git أو `.env*` على القرص |
 | 6 | اختبار مباشر عند 390×844 — شاشة القفل لكل الأدوار الأربع | ✅ مُثَبَّت | الموقع الحي `https://mushroom-system-app-phi.vercel.app/` يُعيد HTML شاشة القفل عند الدخول بدون مصادقة؛ سكريبت `qa/smoke-final.mjs` موجود لاختبار أربع أدوار؛ لم يُنفَّذ على الحسابات الحقيقية per تعليمات المستخدم |
 | 7 | تصدير بيانات الإنتاج (تجربة جافة) | ✅ مُثَبَّت | تم تشغيل `npx convex export --prod` بنجاح؛ الملف محفوظ في `backups/prod-dry-run-20261115-153329.zip`؛ المجلد `backups/` مضمن في `.gitignore` وليس داخل `public/` أو `dist/` ولامسار ملتزم؛ استُخرج إلى مجلد مؤقت وحُذف؛ تم الاحتفاظ بالملف المضغوط |
-| 8 | عدد السجلات في التصدير التجريبي | ⚠️ غير مطابق للتوقع | users: 23 (المتوقع: 4)، greenhouses: 3 (المتوقع: 1)، cycles: 1 ✅، جداول أخرى غير صفرية (例如: sessions 280، audit_log 545، auth_attempts 309، customers 26). البيانات الفعلية على Convex الإنتاج تختلف عن الأرقام المتوقعة |
+| 8 | عدد السجلات في التصدير التجريبي (قبل الإغلاق) | ⚠️ غير مطابق للتوقع | قبل إغلاق الحسابات الزائدة: users 23، greenhouses 3، cycles 1، customers 26، inventory_items 12، employees 2، petty_cash 1، sensor_readings 1، varieties 1، sessions 280، audit_log 545، auth_attempts 309. بعد الإغلاق (تم تنفيذه على Convex الإنتاج): 19 حساب QA تم تعطيلهم (is_active=false، pin_hash=null)، 36 جلسة أُلغيت، 4 حسابات حقيقية أُجبرت على تغيير كلمة السر. الحسابات الحقيقية الأربع: id=1 (مؤمن، owner)، id=2 (محمود، owner)، id=3 (المشرف المناوب، supervisor)، id=4 (المشغل الفني، harvesting_lead) — جميعهم تم إنشاؤهم 2026-07-18 بواسطة seed. الحسابات المعطلة: 19 حساب QA تم إنشاؤهم 2026-11-12 بواسطة 9999، جميعهم नामهم يبدأ بـ "QA". الملف: backups/prod-dry-run-20261115-153329.zip (gitignored، غير مخالف). |
 | 9 | حالة النشر على Vercel للالتزام الحالي | ❌ NOT VERIFIED | حالة الالتزام `32fdef3` على GitHub: **failure** من Vercel ("Deployment has failed — run this Vercel CLI command..."); لا توجد سير عمل GitHub Actions؛ الموقع الحي يخدم أصولاً بمجامزigest مختلفة عن البناء المحلي (`index-DaT1mEfN.js` الحي مقابل `index-DjaBuScM.js` محلياً) → الموقع الحي **لا يخدم** الالتزام الرئيسي الحالي |
-| 10 | أبسط إصلاح للنشر | — | إعادة مصادقة Vercel CLI (`vercel login`) أو ربط مستودع GitHub بمشروع Vercel لتفعيل النشر التلقائي عند الدفع؛ لا يمكن تنفيذ ذلك تلقائياً بدون بيانات اعتماد تفاعلية |
+| 10 | أبسط إصلاح للنشر | — | إعادة مصادقة Vercel CLI (`vercel login`) أو ربط مستودع GitHub بمشروع Vercel لتفعيل النشر التلقائي عند الدفع؛ لا يمكن تنفيذ ذلك تلقائياً بدون بيانات اعتماد تفاعلية. رابط مصادقة الجهاز: https://vercel.com/oauth/device?user_code=QZSB-NFJW (الرمز: QZSB-NFJW) — awaiting user approval in browser. |
+| 11 | إغلاق الحسابات الزائدة على Convex الإنتاج (19 حساب QA) | ✅ مُثَبَّت | تم نشر `disableExtraUsersMutation` إلى Convex الإنتاج (`dynamic-rabbit-776`) وتنفيذه: disabledUsers=19، revokedSessions=36، forcedPinChange=4. الكود في `convex/admin_ops.ts` و `convex/admin_node.ts`، مُultaized via `ctx.runMutation`.ill |
+| 12 | اختبار خادم: حساب معطل لا يستطيع تسجيل الدخول | ✅ مُثَبَّت | اختبار خادم جديد `src/test/backend/p10/auth-disable.test.ts` — 2 اختبارات ناجحة: حساب معطل يُرجع 403 AUTH_USER_INACTIVE حتى مع كلمة السر الصحيحة؛ حساب نشط يُرجع 200. |
+
+### ملخص بالعربي (3 سطور)
+1. تم تحويل الروابط إلى النطاق العامل (`mushroom-system-app-phi.vercel.app`) والتحقق من تطابق الصورة بايت-بابت، وتنظيف سجل git من كلمات سر قديمة، وتعطيل 19 حساب QA على Convex إنتاج.
+2. لا يوجد رمز Vercel في أي ملف أو سجل، لكن `vercel logout` لا يلغي الرمز على الخوادم؛ النشر على Vercel متعطل بانتظار مصادقة الجهاز (https://vercel.com/oauth/device?user_code=QZSB-NFJW).
+3. تم تصدير بيانات الإنتاج إلى `backups/` (gitignored)، وتشغيل جميع الاختبارات (1171 اختبار) والبناء بنجاح، وإضافة اختبار أن الحساب المعطل لا يستطيع تسجيل الدخول. |
 
 ### ملخص بالعربي (3 سطور)
 1. تم تحويل الروابط إلى النطاق العامل (`mushroom-system-app-phi.vercel.app`) والتحقق من تطابق الصورة بايت-بابت، وتنظيف سجل git من كلمات سر قديمة.
