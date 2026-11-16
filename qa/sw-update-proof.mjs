@@ -1,6 +1,9 @@
+import { assertNotProduction } from './guard-prod.mjs'
 import { chromium } from '@playwright/test'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+
+assertNotProduction({ baseUrl: 'https://mushroom-system-app-phi.vercel.app' })
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 fs.mkdirSync('qa-screenshots', { recursive: true })

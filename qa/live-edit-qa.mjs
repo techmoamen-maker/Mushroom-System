@@ -3,9 +3,15 @@
 // owner (all), supervisor (expenses only), technical operator (none —
 // read-only surfaces for these entities, buttons must be absent).
 // Every record created here is deleted again by the script itself.
+import { assertNotProduction } from './guard-prod.mjs'
 import { qaEnv } from './env.mjs'
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
+
+assertNotProduction({
+  baseUrl: 'https://mushroom-system-app-phi.vercel.app',
+  extraUrls: ['https://dynamic-rabbit-776.convex.site/api'],
+})
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const SITE = 'https://dynamic-rabbit-776.convex.site/api'

@@ -1,9 +1,15 @@
 // Smoke test at 390x844: login all 4 roles, forced PIN change, create/edit/delete, logo byte-identical.
 // PINs read from exported env vars: QA_PIN_USER_1..4 (current), QA_PIN_USER_1_NEXT..4_NEXT (new after rotation)
+import { assertNotProduction } from './guard-prod.mjs'
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { qaEnv } from './env.mjs'
+
+assertNotProduction({
+  baseUrl: 'https://mushroom-system-app-phi.vercel.app',
+  extraUrls: ['https://dynamic-rabbit-776.convex.site/api'],
+})
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const SITE = 'https://dynamic-rabbit-776.convex.site/api'

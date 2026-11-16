@@ -3,8 +3,11 @@
 // AUTH_LOCKED, verify correct PIN still locked, then clean up (delete user
 // via owner API is not allowed for locked user creation — use the admin
 // delete endpoint). User is inactive-cleaned via API if possible.
+import { assertNotProduction } from './guard-prod.mjs'
 import { writeFileSync } from 'node:fs'
 import { qaEnv } from './env.mjs'
+
+assertNotProduction({ baseUrl: 'https://dynamic-rabbit-776.convex.site/api' })
 
 const API = 'https://dynamic-rabbit-776.convex.site/api'
 const results = []

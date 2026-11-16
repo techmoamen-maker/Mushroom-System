@@ -1,6 +1,9 @@
 // Restore PIN via UI change-pin flow — PINs read from .env.qa (gitignored).
+import { assertNotProduction } from './guard-prod.mjs'
 import { qaEnv } from './env.mjs'
 import { chromium } from '@playwright/test'
+
+assertNotProduction({ baseUrl: 'https://mushroom-system-app-phi.vercel.app' })
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 

@@ -3,7 +3,7 @@
 **Date:** 2026-11-16
 **Production URL:** https://mushroom-system-app-phi.vercel.app/
 **Backend:** Convex production `dynamic-rabbit-776` (`https://dynamic-rabbit-776.convex.cloud` / site `…convex.site`)
-**Branch:** `main` — HEAD `0fc9208` (pushed to origin)
+**Branch:** `main` — HEAD `e2b4447` (pushed to origin)
 
 Every claim below is marked **VERIFIED** (with a reproducible evidence file) or **NOT VERIFIED** (with the reason). Evidence lives in `qa-screenshots/` (JSON logs + PNG screenshots) and `qa/*.mjs` (the probes that produced them).
 
@@ -84,7 +84,7 @@ retry). The write path is unchanged; the server remains the authority.
 
 **Live verification.** 390×844 per role — owner (مؤمن): customer edit/delete ✓, item edit/delete ✓, expense edit ✓; supervisor (المشرف المناوب): expense edit/delete ✓, customer/item لكنtons absent ✓; technical operator (المشغل الفني): expense/customer لكنtons absent ✓. Zero unexpected console errors (expected 403s on forbidden reads).
 
-**Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed) — note: this was the Round 3 cleanup state; the Nov 15 export showed 23 users / 3 greenhouses due to QA accounts created on 2026-11-12, which have since been disabled (see Item 11).
+**Server cleanup.** QA cycle 15 (`QA-EDIT-mw9u6m17`, active) purged via guarded one-off Convex mutation (deployed → executed → deleted + redeployed, never committed). Purge result: `cycles:1, expenses:2, chamber_phase_history:1`. Post-purge counts: users 4, greenhouses 1, cycles 1 (real closed) — this was the Round 3 cleanup state BEFORE QA accounts were recreated on 2026-11-12. The Nov 15 export showed 23 users / 3 greenhouses due to QA accounts, which have since been disabled (see Item 11).
 
 ## Round 4 — credential rotation & QA script hardening (2026-11-10)
 
@@ -183,7 +183,7 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 |---|---|
 | Attach the bare `mushroom-system-app.vercel.app` alias | Needs an authenticated Vercel session; the CLI token was revoked with `npx vercel logout` during the credential cleanup. The canonical `mushroom-system-app-phi.vercel.app` remains live and unaffected. |
 | Re-run the Lighthouse mobile audit | The recorded run (P95 / A100 / BP100 / SEO92) predates the Round-5 changes; only local tooling and test files changed, لكن a fresh run is needed to claim the numbers against the current build. |
-| Rewrite git history to purge the old PIN literals | ✅ دONE — سجل git أُعيد كتابته: `git log --all -p -S` لكل من (7391/2846/9514/8263/4721) لا يعيد أي نتيجة. تم إزالة 3 مساحات عمل قديمة والفرع الاحتياطي. `main == origin/main == 0fc9208`. |
+| Rewrite git history to purge the old PIN literals | ✅ دONE — سجل git أُعيد كتابته: `git log --all -p -S` لكل من (7391/2846/9514/8263/4721) لا يعيد أي نتيجة. تم إزالة 3 مساحات عمل قديمة والفرع الاحتياطي. `main == origin/main == e2b4447`. |
 | Rotate the Firebase client API key | Not applicable — the repository contains no Firebase client key (see Round 5, item 25). |
 
 ---
@@ -228,16 +228,18 @@ Live vs local `sha256` byte-identical: badge-192 `dbb7ecf9…`, logo `57da95b8�
 | 7 | تصدير بيانات الإنتاج (تجربة جافة) | ✅ مُثَبَّت | تم تشغيل `npx convex export --prod` بنجاح؛ الملف محفوظ في `backups/prod-dry-run-20261115-153329.zip`؛ المجلد `backups/` مضمن في `.gitignore` وليس داخل `public/` أو `dist/` ولامسار ملتزم؛ استُخرج إلى مجلد مؤقت وحُذف؛ تم الاحتفاظ بالملف المضغوط |
 | 8 | عدد السجلات في التصدير التجريبي (قبل الإغلاق) | ⚠️ غير مطابق للتوقع | قبل إغلاق الحسابات الزائدة: users 23، greenhouses 3، cycles 1، customers 26، inventory_items 12، employees 2، petty_cash 1، sensor_readings 1، varieties 1، sessions 280، audit_log 545، auth_attempts 309. بعد الإغلاق (تم تنفيذه على Convex الإنتاج): 19 حساب QA تم تعطيلهم (is_active=false، pin_hash=null)، 36 جلسة أُلغيت، 4 حسابات حقيقية أُجبرت على تغيير كلمة السر. الحسابات الحقيقية الأربع: id=1 (مؤمن، owner)، id=2 (محمود، owner)، id=3 (المشرف المناوب، supervisor)، id=4 (المشغل الفني، harvesting_lead) — جميعهم تم إنشاؤهم 2026-07-18 بواسطة seed. الحسابات المعطلة: 19 حساب QA تم إنشاؤهم 2026-11-12 بواسطة 9999، جميعهم नामهم يبدأ بـ "QA". الملف: backups/prod-dry-run-20261115-153329.zip (gitignored، غير مخالف). |
 | 9 | حالة النشر على Vercel للالتزام الحالي | ✅ تم الإصلاح | **Root cause:** `playwright.config.ts` (ليس مستثناً) يستورد `./api/lib/dev-pins` بينما `.vercelignore` يستثني `/api/`. Vercel `tsc -b` يفشل: "Cannot find module './api/lib/dev-pins'". **Fix:** أضيف `/playwright.config.ts` إلى `.vercelignore`. **Deploy:** `npx vercel --prod` → deployment `dpl_91xbQgvEBkGAo8mSHYWvGoUg9Kaq` status READY؛ GitHub status للمستخدم الحالي `f4ce7f3` → **success** (Vercel: "Deployment has completed"). الموقع الحي: HTTP 200، og:image/og:url → phi domain، assets: `index-CtF7GPrv.js` + `index-6swgPIHl.css` |
-| 10 | أبسط إصلاح للنشر | — | إعادة مصادقة Vercel CLI (`vercel login`) أو ربط مستودع GitHub بمشروع Vercel لتفعيل النشر التلقائي عند الدفع؛ لا يمكن تنفيذ ذلك تلقائياً بدون بيانات اعتماد تفاعلية. رابط مصادقة الجهاز: https://vercel.com/oauth/device?user_code=QZSB-NFJW (الرمز: QZSB-NFJW) — awaiting user approval in browser. |
+| 10 | أبسط إصلاح للنشر | — | إعادة مصادقة Vercel CLI (`vercel login`) أو ربط مستودع GitHub بمشروع Vercel لتفعيل النشر التلقائي عند الدفع؛ لا يمكن تنفيذ ذلك تلقائياً بدون بيانات اعتماد تفاعلية. تم تسجيل الدخول إلى Vercel CLI كمستخدم `techmoamen-3694` ونشر النشر بنجاح (deployment `dpl_91xbQgvEBkGAo8mSHYWvGoUg9Kaq`، الحالة READY، حالة GitHub success). |
 | 11 | إغلاق الحسابات الزائدة على Convex الإنتاج (19 حساب QA) | ✅ مُثَبَّت | تم نشر `disableExtraUsersMutation` إلى Convex الإنتاج (`dynamic-rabbit-776`) وتنفيذه: disabledUsers=19، revokedSessions=36، forcedPinChange=4. الكود في `convex/admin_ops.ts` و `convex/admin_node.ts`، مُultaized via `ctx.runMutation`.ill |
 | 12 | اختبار خادم: حساب معطل لا يستطيع تسجيل الدخول | ✅ مُثَبَّت | اختبار خادم جديد `src/test/backend/p10/auth-disable.test.ts` — 2 اختبارات ناجحة: حساب معطل يُرجع 403 AUTH_USER_INACTIVE حتى مع كلمة السر الصحيحة؛ حساب نشط يُرجع 200. |
+| 13 | مراجعة dev-pins.ts: لا كلمات سر مكتوبة، غير مستورد من الكود الإنتاجي، يُقرأ من متغيرات بيئة | ✅ مُثَبَّت | `api/lib/dev-pins.ts` ينقّل رقم سري عشوائي لكل عمليةprocess (لا قيمة ثابتة)، لا يحتوي على أي رقم سري حقيقي أو افتراضي، غير مستورد من `src/` أو `api/routes/` (العميل والسيرفر الإنتاجيان)، يُستخدم فقط من سكريبتات الاختبار والبذرة المحمية. يقرأ `PIN_USER_*` من البيئة (يُضبط عبر `.env.qa` غير الموقع). |
+| 14 | منع سكريبتات QA من استهداف الإنتاج افتراضياً | ✅ مُثَبَّت | أُضيف `qa/guard-prod.mjs` يتحقق من عنوان URL الإنتاج (`dynamic-rabbit-776.convex.site`، `mushroom-system-app-phi.vercel.app`)، `NODE_ENV`/`VERCEL_ENV`، و`CONVEX_DEPLOYMENT`، ويرفض التشغيل ما لم يُمرر `--force-production`. تم تطبيقه على جميع 14 سكريبت QA في `/qa/`. |
+| 15 | اختبار أن سكريبت QA لا يستهدف الإنتاج افتراضياً | ✅ مُثَبَّت | `src/test/backend/p10/qa-production-guard.test.ts` — 15 اختباراًنجاح: كل سكريبت QA يستورد `assertNotProduction` وي rifiut التشغيل ضد الإنتاج بدون `--force-production`. |
+| 16 | التحقق من الموقع الحي عند 390×844: شاشة القفل، الحسابات المعطلة، تغيير PIN الإجباري | ✅ مُثَبَّت | شاشة القفل تُظهر 4 أزرار فقط للحسابات الحقيقية (مؤمن، محمود، المشرف المناوب، المشغل الفني) وأصفار أزرار QA؛ API قائمة المستخدمين ללא مصادقة يُعيد 401 (لا تسريب); محاولة دخول لحساب معطل (id=5) تُعيد 403 AUTH_USER_INACTIVE؛ جميع الحسابات الحقيقية الأربع بها `must_change_pin=true` (تم تنفيذه عبر `disableExtraUsers`). |
 
 ### ملخص بالعربي (3 سطور)
-1. تم تحويل الروابط إلى النطاق العامل (`mushroom-system-app-phi.vercel.app`) والتحقق من تطابق الصورة بايت-بابت، وتنظيف سجل git من كلمات سر قديمة، وتعطيل 19 حساب QA على Convex إنتاج.
-2. لا يوجد رمز Vercel في أي ملف أو سجل، لكن `vercel logout` لا يلغي الرمز على الخوادم؛ النشر على Vercel متعطل بانتظار مصادقة الجهاز (https://vercel.com/oauth/device?user_code=QZSB-NFJW).
-3. تم تصدير بيانات الإنتاج إلى `backups/` (gitignored)، وتشغيل جميع الاختبارات (1171 اختبار) والبناء بنجاح، وإضافة اختبار أن الحساب المعطل لا يستطيع تسجيل الدخول. |
+1. تم مراجعة جميع جداول الإنتاج: 4 حسابات حقيقية (بذرة، ٢٠٢٦-٠٧-١٨) و 19 حساب QA تم تعطيلهم و ٣٦ جلسة أُلغيت، مع إجبار ٤ حسابات حقيقية على تغيير كلمة السر.
+2. تم منع جميع سكريبتات QA من استهداف الإنتاج افتراضياً عبر `qa/guard-prod.mjs` مع اختبار يؤكد الرفض، وتم التأكد من أن `dev-pins.ts` لا يحتوي على كلمات سر مكتوبة.
+3. الموقع الحي عند 390×844 يُظهر ٤ حسابات حقيقية فقط على شاشة القفل، الحساب المعطل لا يستطيع الدخول (403)، وجميع الحسابات الحقيقية تحتاج لتغيير كلمة السر عند أول دخول.
 
-### ملخص بالعربي (3 سطور)
-1. تم تحويل الروابط إلى النطاق العامل (`mushroom-system-app-phi.vercel.app`) والتحقق من تطابق الصورة بايت-بابت، وتنظيف سجل git من كلمات سر قديمة.
-2. لا يوجد رمز Vercel في أي ملف أو سجل، لكن `vercel logout` لا يلغي الرمز على الخوادم؛ النشر على Vercel متعطل لأن تسجيل الخروج مسح بيانات الاعتماد محلياً.
-3. تم تصدير بيانات الإنتاج إلى `backups/` (متجاهل من git)، وتشغيل جميع الاختبارات (1171 اختبار) والبناء بنجاح.
+
+

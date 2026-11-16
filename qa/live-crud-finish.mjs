@@ -3,8 +3,11 @@
 // cycle + expense pending + issued invoice). Uses the correct server shapes:
 // approve decision is 'approve'|'reject'; amend needs {reason, changes[]}.
 // Invoice update is drafts-only by design; deleting an issued invoice voids it.
+import { assertNotProduction } from './guard-prod.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { qaEnv } from './env.mjs'
+
+assertNotProduction({ baseUrl: 'https://dynamic-rabbit-776.convex.site/api' })
 
 const API = 'https://dynamic-rabbit-776.convex.site/api'
 const prior = JSON.parse(readFileSync('qa-screenshots/crud-entities.json', 'utf8'))

@@ -3,8 +3,11 @@
 // Owner token is obtained via /auth/login (user 1). Records are QA-prefixed
 // and deleted at the end, leaving only the closed cycle + its harvest as
 // the lifecycle proof (cycles cannot be deleted by design).
+import { assertNotProduction } from './guard-prod.mjs'
 import { writeFileSync } from 'node:fs'
 import { qaEnv } from './env.mjs'
+
+assertNotProduction({ baseUrl: 'https://dynamic-rabbit-776.convex.site/api' })
 
 const API = 'https://dynamic-rabbit-776.convex.site/api'
 const results = []

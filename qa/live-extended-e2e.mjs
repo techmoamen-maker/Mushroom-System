@@ -4,10 +4,16 @@
 // - login + Change PIN flow
 // - every report opens
 // - refresh button visible feedback
+import { assertNotProduction } from './guard-prod.mjs'
 import { qaEnv } from './env.mjs'
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
+
+assertNotProduction({
+  baseUrl: 'https://mushroom-system-app-phi.vercel.app',
+  extraUrls: ['https://dynamic-rabbit-776.convex.site/api'],
+})
 
 const BASE = 'https://mushroom-system-app-phi.vercel.app'
 const SITE = 'https://dynamic-rabbit-776.convex.site/api'

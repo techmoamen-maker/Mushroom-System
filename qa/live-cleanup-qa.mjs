@@ -1,7 +1,11 @@
 // Removes QA-tagged test records left in production by the live QA scripts.
 // Read-only fallback is NOT used: this script deletes by design. The closed QA
 // cycle stays: the server forbids cycle deletion (remove: null), by design.
+import { assertNotProduction } from './guard-prod.mjs'
 import { qaEnv } from './env.mjs'
+
+// Refuse to run against production Convex unless --force-production is passed.
+assertNotProduction({ baseUrl: 'https://dynamic-rabbit-776.convex.site/api' })
 
 const SITE = 'https://dynamic-rabbit-776.convex.site/api'
 const QA = /QA|اختبار|مؤقت|قفل QA/
