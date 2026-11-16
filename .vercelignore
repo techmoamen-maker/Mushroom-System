@@ -26,6 +26,7 @@
 /test-results/
 /playwright-report/
 /blob-report/
+/playwright.config.ts
 
 # Docs and planning material are not part of the web bundle.
 /plan /
