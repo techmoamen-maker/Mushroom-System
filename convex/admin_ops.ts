@@ -399,3 +399,135 @@ export const patchSettings = internalMutation({
     })
   },
 })
+
+export const disableUser = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    id: v.string(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = authFrom(args)
+      requirePermission(auth, 'users.manage')
+      const db = genericDb(ctx)
+      const row = await findRowByAppId(db, 'users', args.id)
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      const current = row.doc as Record<string, unknown>
+      if (current['deleted_at'] !== null && current['deleted_at'] !== undefined) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      if (args.id === auth.id) {
+        throw ApiError.make('FORBIDDEN', { reason: 'cannot disable yourself' })
+      }
+      const nowIso = new Date().toISOString()
+      await db.patch('users', row.docId, {
+        is_active: false,
+        pin_hash: null,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: Number(current['rev'] ?? 0) + 1,
+      })
+      const sessions = await db.query('sessions')
+        .withIndex('by_user', (q: any) => q.eq('user_id', String(current['id'])))
+        .collect()
+      for (const session of sessions) {
+        const sdoc = session as Record<string, unknown>
+        if (sdoc['revoked_at'] === null) {
+          await db.patch('sessions', (sdoc as any)._id, {
+            revoked_at: nowIso,
+            updated_at: nowIso,
+            updated_by: auth.id,
+            rev: Number(sdoc['rev'] ?? 0) + 1,
+          })
+        }
+      }
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'update',
+        collection: 'users',
+        docId: args.id,
+        changes: diffChanges(current, { ...current, is_active: false, pin_hash: null }),
+        correlationId: args.correlationId,
+      })
+      return {
+        status: 200,
+        body: { disabled: true, sessionCount: sessions.length },
+        replayed: false,
+      }
+    })
+  },
+})
+
+export const disableExtraUsersMutation = internalMutation({
+  args: {},
+  returns: v.object({
+    disabledUsers: v.number(),
+    revokedSessions: v.number(),
+    forcedPinChange: v.number(),
+  }),
+  handler: async (ctx, _args): Promise<{ disabledUsers: number; revokedSessions: number; forcedPinChange: number }> => {
+    const now = new Date().toISOString()
+    const allUsers = await ctx.db.query('users').collect()
+
+    let disabledUsers = 0
+    let revokedSessions = 0
+    let forcedPinChange = 0
+
+    for (const user of allUsers) {
+      const doc = user as Record<string, unknown>
+      const id = String(doc['id'])
+      const createdBy = String(doc['created_by'] ?? '')
+      const isActive = doc['is_active'] === true
+      const pinChangedAt = doc['pin_changed_at']
+      const mustChangePin = doc['must_change_pin'] === true
+      const docId = (doc as any)._id
+      const rev = Number(doc['rev'] ?? 0)
+
+      if (createdBy !== 'seed') {
+        if (isActive) {
+          await ctx.db.patch('users', docId, {
+            is_active: false,
+            pin_hash: null,
+            updated_at: now,
+            updated_by: 'system',
+            rev: rev + 1,
+          })
+          disabledUsers++
+        }
+        for await (const session of ctx.db.query('sessions').withIndex('by_user', (q: any) => q.eq('user_id', id))) {
+          const sdoc = session as Record<string, unknown>
+          if (sdoc['revoked_at'] === null) {
+            await ctx.db.patch('sessions', (sdoc as any)._id, {
+              revoked_at: now,
+              updated_at: now,
+              updated_by: 'system',
+              rev: Number(sdoc['rev'] ?? 0) + 1,
+            })
+            revokedSessions++
+          }
+        }
+      } else {
+        if (
+          (pinChangedAt === null || pinChangedAt === undefined || pinChangedAt === '') &&
+          !mustChangePin
+        ) {
+          await ctx.db.patch('users', docId, {
+            must_change_pin: true,
+            updated_at: now,
+            updated_by: 'system',
+            rev: rev + 1,
+          })
+          forcedPinChange++
+        }
+      }
+    }
+
+    return { disabledUsers, revokedSessions, forcedPinChange }
+  },
+})

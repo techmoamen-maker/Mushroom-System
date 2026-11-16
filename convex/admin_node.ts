@@ -100,3 +100,16 @@ export const createUser = internalAction({
     }
   },
 })
+
+export const disableExtraUsers = internalAction({
+  args: {},
+  returns: v.object({
+    disabledUsers: v.number(),
+    revokedSessions: v.number(),
+    forcedPinChange: v.number(),
+  }),
+  handler: async (ctx, _args): Promise<{ disabledUsers: number; revokedSessions: number; forcedPinChange: number }> => {
+    return await ctx.runMutation(internal.admin_ops.disableExtraUsersMutation, {})
+  },
+})
+
