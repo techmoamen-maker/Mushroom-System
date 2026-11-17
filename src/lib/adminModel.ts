@@ -273,20 +273,36 @@ export function thresholdLines(thresholds: ThresholdsDoc | undefined): Threshold
 export interface DeviceDraft {
   chamberId: string
   name: string
+  /** The readable id the firmware sends as `deviceId` (`room_1`); optional. */
+  deviceCode?: string
 }
 
+const DEVICE_CODE_PATTERN = /^[A-Za-z0-9_.:-]{2,40}$/
+
 /** `deviceConfig.required` (`resources.ts:315`) — `is_active` is sent true, the server never guesses it. */
-export function deviceBody(draft: DeviceDraft): { errors: Partial<Record<'chamberId' | 'name', string>>; body: Record<string, unknown> | null } {
-  const errors: Partial<Record<'chamberId' | 'name', string>> = {}
+export function deviceBody(draft: DeviceDraft): {
+  errors: Partial<Record<'chamberId' | 'name' | 'deviceCode', string>>
+  body: Record<string, unknown> | null
+} {
+  const errors: Partial<Record<'chamberId' | 'name' | 'deviceCode', string>> = {}
   const name = draft.name.trim()
+  const code = (draft.deviceCode ?? '').trim()
   if (draft.chamberId === '') {
     errors.chamberId = COPY.cycle.errChamber
   }
   if (name === '') {
     errors.name = COPY.settings.deviceName
   }
+  if (code !== '' && !DEVICE_CODE_PATTERN.test(code)) {
+    errors.deviceCode = COPY.settings.errDeviceCode
+  }
   if (Object.keys(errors).length > 0) {
     return { errors, body: null }
   }
-  return { errors, body: { chamber_id: draft.chamberId, name, is_active: true } }
+  // The code is optional: leave it off the wire when the grower has not named the node yet.
+  const body: Record<string, unknown> = { chamber_id: draft.chamberId, name, is_active: true }
+  if (code !== '') {
+    body.device_code = code
+  }
+  return { errors, body }
 }

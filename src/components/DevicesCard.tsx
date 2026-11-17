@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { COPY } from '@/src/lib/i18n'
 import { formatAgo } from '@/src/lib/format'
 import { deviceBody, type DeviceDraft, type DeviceRow } from '@/src/lib/adminModel'
+import { sensorEndpointUrl } from '@/src/lib/liveEnvironment'
 import { fetchDevices, postDevice, postDeviceRotateKey } from '@/src/hooks/api'
 import { useApiResource } from '@/src/hooks/useApiResource'
 import { useCollection } from '@/src/hooks/useRecords'
@@ -24,7 +25,7 @@ import { Card, Chip, SectionTitle, Skeleton } from '@/src/components/primitives/
  * to Dexie. Offline the form refuses with the reason instead of pretending the device was made.
  */
 
-const EMPTY_DRAFT: DeviceDraft = { chamberId: '', name: '' }
+const EMPTY_DRAFT: DeviceDraft = { chamberId: '', name: '', deviceCode: '' }
 
 export function DevicesCard(): React.JSX.Element {
   const devices = useApiResource((api) => fetchDevices(api), [], { isEmpty: (rows) => rows.length === 0 })
@@ -33,12 +34,24 @@ export function DevicesCard(): React.JSX.Element {
 
   const [showForm, setShowForm] = useState(false)
   const [draft, setDraft] = useState<DeviceDraft>(EMPTY_DRAFT)
-  const [errors, setErrors] = useState<Partial<Record<'chamberId' | 'name', string>>>({})
+  const [errors, setErrors] = useState<Partial<Record<'chamberId' | 'name' | 'deviceCode', string>>>({})
   const [issuedKey, setIssuedKey] = useState<string | null>(null)
   const [rotating, setRotating] = useState<DeviceRow | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
 
   const rows = devices.data ?? []
   const options = chambers.rows.map((chamber) => ({ value: chamber.id, label: chamber.name }))
+  const endpoint = sensorEndpointUrl()
+
+  const copyText = async (text: string, tag: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(tag)
+      window.setTimeout(() => setCopied((current) => (current === tag ? null : current)), 1_500)
+    } catch {
+      // Clipboard permission can be denied; the value stays on screen and selectable.
+    }
+  }
 
   const submit = async (): Promise<void> => {
     const built = deviceBody(draft)
@@ -76,6 +89,16 @@ export function DevicesCard(): React.JSX.Element {
 
   const columns: Column<DeviceRow>[] = [
     { key: 'name', header: COPY.settings.deviceName, cell: (row) => <span className="font-semibold">{row.name}</span> },
+    {
+      key: 'code',
+      header: COPY.settings.deviceCode,
+      cell: (row) =>
+        row.device_code === null || row.device_code === undefined ? (
+          <span className="text-ink-3">{COPY.common.notAvailable}</span>
+        ) : (
+          <Bdi>{row.device_code}</Bdi>
+        ),
+    },
     { key: 'chamber', header: COPY.reports.chamberName, cell: (row) => <Bdi>{row.chamber_id}</Bdi> },
     {
       key: 'firmware',
@@ -118,8 +141,22 @@ export function DevicesCard(): React.JSX.Element {
         <p role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 rounded-[var(--radius-field)] bg-warning-soft px-3 py-2 text-sm font-semibold text-warning">
           <span>{COPY.settings.keyShownOnce}</span>
           <Bdi className="tabular-nums">{issuedKey}</Bdi>
+          <Button variant="secondary" onClick={() => void copyText(issuedKey, 'key')}>
+            {copied === 'key' ? COPY.settings.copied : COPY.settings.copy}
+          </Button>
         </p>
       )}
+
+      <div className="flex flex-col gap-1 rounded-[var(--radius-field)] border border-line p-3">
+        <span className="text-xs font-semibold text-ink-3">{COPY.settings.endpoint}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Bdi className="break-all text-sm text-ink">{endpoint}</Bdi>
+          <Button variant="secondary" onClick={() => void copyText(endpoint, 'endpoint')}>
+            {copied === 'endpoint' ? COPY.settings.copied : COPY.settings.copy}
+          </Button>
+        </div>
+        <span className="text-xs text-ink-3">{COPY.settings.endpointHint}</span>
+      </div>
 
       {showForm ? (
         <div className="flex flex-col gap-3 rounded-[var(--radius-field)] border border-line p-3">
@@ -140,6 +177,15 @@ export function DevicesCard(): React.JSX.Element {
             value={draft.name}
             error={errors.name ?? null}
             onValueChange={(value) => setDraft((current) => ({ ...current, name: value }))}
+          />
+          <TextField
+            id="device-code"
+            label={COPY.settings.deviceCode}
+            hint={COPY.settings.deviceCodeHint}
+            value={draft.deviceCode ?? ''}
+            error={errors.deviceCode ?? null}
+            placeholder="room_1"
+            onValueChange={(value) => setDraft((current) => ({ ...current, deviceCode: value }))}
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" block loading={action.busy} onClick={() => void submit()}>

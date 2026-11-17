@@ -13,7 +13,11 @@ import type { InventoryMovementDoc } from '@/src/lib/data/schema/group-inventory
 import { USER_ROLES, type CyclePhase, type Grade, type SensorMetric, type UserRole } from '@/src/lib/data/schema/conventions'
 import type { InvoiceDoc, PaymentDoc } from '@/src/lib/data/schema/group-finance'
 import type { ExpenseDoc } from '@/src/lib/data/schema/group-finance'
-import type { SensorReadingDoc } from '@/src/lib/data/schema/group-telemetry'
+import type {
+  GrowthStage,
+  RoomThresholdDoc,
+  SensorReadingDoc,
+} from '@/src/lib/data/schema/group-telemetry'
 
 /**
  * Typed reads of the documented contract (`PLAN-backend.md` §3.3/§3.4, verified
@@ -111,6 +115,47 @@ export interface TelemetryWindow {
   buckets: TelemetryBucket[]
   limits: PhaseThresholds | null
 }
+
+export type LiveMetricKey = 'air_temp' | 'humidity' | 'co2'
+export type LiveMetricStatus = 'ok' | 'low' | 'high'
+export type LiveRoomStatus = 'ok' | 'warning' | 'no_data'
+
+export interface LiveMetricRange {
+  min: number | null
+  max: number | null
+}
+
+export interface LiveThresholds {
+  temperature: LiveMetricRange
+  humidity: LiveMetricRange
+  co2: LiveMetricRange
+}
+
+export interface LiveReading {
+  value_milli: number
+  recorded_at: string
+  quality: string
+  source: string
+  status: LiveMetricStatus
+}
+
+/** `GET /environment/live` — one room's newest reading per metric, already judged by the server. */
+export interface LiveRoom {
+  chamber_id: string
+  code: string | null
+  name: string
+  cycle_id: string | null
+  phase: string | null
+  stage: GrowthStage | null
+  thresholds: LiveThresholds
+  readings: Record<LiveMetricKey, LiveReading | null>
+  status: LiveRoomStatus
+  last_seen_at: string | null
+  online: boolean
+  device_count: number
+}
+
+export type RoomThresholdRow = RoomThresholdDoc & { id: string }
 
 /** `POST /telemetry/manual` echoes the stored reading, including the server's own quality tag. */
 export type ManualReading = SensorReadingDoc & { id: string }
@@ -326,6 +371,24 @@ export function fetchTelemetry(
       bucket: input.bucket,
     })}`,
   )
+}
+
+/** `GET /environment/live` — the polling feed behind the Live Environment screen. */
+export function fetchLiveEnvironment(api: ApiClient): Promise<LiveRoom[]> {
+  return api.get<Envelope<LiveRoom[]>>('/environment/live').then((body) => body.data)
+}
+
+export function fetchRoomThresholds(api: ApiClient): Promise<RoomThresholdRow[]> {
+  return api
+    .get<Envelope<RoomThresholdRow[]>>('/room-thresholds')
+    .then((body) => body.data)
+}
+
+/** `POST /room-thresholds` upserts one (room, stage) row; the server owns the rev. */
+export function postRoomThreshold(api: ApiClient, body: Record<string, unknown>): Promise<RoomThresholdRow> {
+  return api
+    .post<Envelope<RoomThresholdRow>>('/room-thresholds', body)
+    .then((response) => response.data)
 }
 
 export function fetchSchedule(api: ApiClient, cycleId: string): Promise<CycleSchedule> {

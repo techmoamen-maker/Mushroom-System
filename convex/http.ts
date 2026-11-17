@@ -19,6 +19,7 @@ import {
 } from './gateway'
 import { ApiError, serializeError, type SerializedError } from './lib/errors'
 import { sha256Hex } from './lib/crypto'
+import { parseSensorPacket } from './lib/sensor_packet'
 import { isIdString, isPinCode } from './lib/validate'
 import {
   handleSpecialDelete,
@@ -97,6 +98,28 @@ http.route({
       const auth = await authenticateRequest(ctx, request)
       if (!auth.ok) {
         return { error: auth.error }
+      }
+
+      if (sub === '/environment/live' || sub === '/environment/live/') {
+        const result = await ctx.runQuery(internal.telemetry_ops.latestEnvironment, {
+          userId: auth.auth.userId,
+          role: auth.auth.role,
+        })
+        if (!result.ok) {
+          return { error: result.error }
+        }
+        return { status: 200, body: result.value }
+      }
+
+      if (sub === '/room-thresholds' || sub === '/room-thresholds/') {
+        const result = await ctx.runQuery(internal.telemetry_ops.listRoomThresholds, {
+          userId: auth.auth.userId,
+          role: auth.auth.role,
+        })
+        if (!result.ok) {
+          return { error: result.error }
+        }
+        return { status: 200, body: result.value }
       }
 
       if (sub === '/auth/session' || sub === '/auth/session/') {
@@ -199,6 +222,32 @@ http.route({
         return { error: { code: 'LEGACY_STORE_RETIRED' } }
       }
 
+      /**
+       * The ESP32 lane. It is deliberately unauthenticated at the session layer: the
+       * packet carries its own device key, which the mutation verifies against
+       * `devices.key_hash` (hashed at rest, constant-time compare). Validation happens
+       * here so a malformed packet is a 400 before any database work.
+       */
+      if (sub === '/sensors/readings' || sub === '/sensors/readings/') {
+        const packet = parseSensorPacket(parsed.body)
+        if (!packet.ok) {
+          return { error: { code: 'VALIDATION_FAILED', details: { field: packet.field, reason: packet.reason } } }
+        }
+        const ingested = await ctx.runMutation(internal.telemetry_ops.ingestPacket, {
+          deviceId: packet.packet.deviceId,
+          apiKey: packet.packet.apiKey,
+          temperature: packet.packet.temperature,
+          humidity: packet.packet.humidity,
+          co2: packet.packet.co2,
+          recordedAt: packet.packet.recordedAt,
+          correlationId: correlation,
+        })
+        if (!ingested.ok) {
+          return { error: ingested.error }
+        }
+        return { status: 200, body: ingested.value }
+      }
+
       if (sub === '/telemetry/ingest' || sub === '/telemetry/ingest/') {
         const header = request.headers.get('x-device-key')
         const deviceKey = header === null || header.trim() === '' ? null : header.trim()
@@ -234,6 +283,19 @@ http.route({
       const auth = await authenticateRequest(ctx, request)
       if (!auth.ok) {
         return { error: auth.error }
+      }
+
+      if (sub === '/room-thresholds' || sub === '/room-thresholds/') {
+        const result = await ctx.runMutation(internal.telemetry_ops.upsertRoomThreshold, {
+          userId: auth.auth.userId,
+          role: auth.auth.role,
+          body,
+          correlationId: correlation,
+        })
+        if (!result.ok) {
+          return { error: result.error }
+        }
+        return { status: result.value.status, body: result.value.body }
       }
 
       if (sub === '/auth/logout' || sub === '/auth/logout/') {

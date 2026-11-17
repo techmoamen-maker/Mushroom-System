@@ -201,6 +201,10 @@ export default defineSchema({
       ...storedFields,
       chamber_id: v.string(),
       name: v.string(),
+      // The readable id the firmware prints in its payload (`room_1`). The opaque `id` stays the
+      // internal key; `device_code` is what a human labels the node with, and what the sensor
+      // endpoint checks the packet's `deviceId` against.
+      device_code: v.optional(nullable(v.string())),
       key_hash: nullable(v.string()),
       is_active: v.boolean(),
       last_seen_at: nullable(v.string()),
@@ -211,7 +215,8 @@ export default defineSchema({
     .index('by_is_active', ['is_active', 'created_at'])
     // `lib/device_auth.ts` looks a probe up by its hashed key on every ingest; without this the read is
     // a whole-table walk whose size is the number of sensors the farm owns.
-    .index('by_key_hash', ['key_hash']),
+    .index('by_key_hash', ['key_hash'])
+    .index('by_device_code', ['device_code']),
 
   greenhouses: syncIndexes(
     defineTable({
@@ -734,5 +739,28 @@ export default defineSchema({
     .index('by_metric', ['metric', 'recorded_at'])
     .index('by_recorded_at', ['recorded_at'])
     .index('by_ingest_batch', ['ingest_batch_id'])
+    .index('by_device', ['device_id', 'recorded_at'])
     .index('by_created_at', ['created_at']),
+
+  /**
+   * Per-room safe ranges, one row per (room, growth stage). A room can therefore have a
+   * different band while it spawns, cases, pins and crops without rewriting the shared
+   * `settings.thresholds` that the P&L-side alerting still reads.
+   */
+  room_thresholds: syncIndexes(
+    defineTable({
+      ...identity,
+      ...storedFields,
+      chamber_id: v.string(),
+      stage: enumOf('spawn_run', 'casing', 'pinning', 'cropping'),
+      temp_min_milli: nullable(v.number()),
+      temp_max_milli: nullable(v.number()),
+      humidity_min_milli: nullable(v.number()),
+      humidity_max_milli: nullable(v.number()),
+      co2_min_milli: nullable(v.number()),
+      co2_max_milli: nullable(v.number()),
+    }),
+  )
+    .index('by_chamber_stage', ['chamber_id', 'stage'])
+    .index('by_chamber', ['chamber_id', 'created_at']),
 })

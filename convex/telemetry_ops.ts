@@ -1,10 +1,25 @@
 import { v } from 'convex/values'
 import { internalMutation, internalQuery } from './_generated/server'
 import type { MutationCtx } from './_generated/server'
-import { activeCycleForChamber, listAll, phaseLimitsForCycle } from './lib/aggregate'
+import { activeCycleForChamber, findById, listAll, phaseLimitsForCycle } from './lib/aggregate'
 import { diffChanges, writeAudit } from './lib/audit'
 import { completeDoc, findRowByAppId, genericDb, withoutSystemFields, type GenericDb } from './lib/db'
 import { newId, sha256Hex } from './lib/crypto'
+import {
+  GROWTH_STAGES,
+  PACKET_BANDS,
+  PACKET_METRICS,
+  parseSensorPacket,
+  packetReadings,
+  readingStatus,
+  roomStatus,
+  stageForPhase,
+  thresholdSetFromPhase,
+  thresholdSetFromRow,
+  type GrowthStage,
+  type MetricStatus,
+  type ThresholdSet,
+} from './lib/sensor_packet'
 import {
   authenticateDevice,
   devicePepper,
@@ -25,7 +40,42 @@ import type { UserRole } from './lib/constants'
 type SensorMetric = (typeof SENSOR_METRICS)[number]
 
 const MAX_READINGS = 200
-const MAX_RANGE_MS = 24 * 60 * 60 * 1000
+/** The chart ceiling grew from one day to one week with the 7-day chip; 168 hourly buckets stays under 288. */
+const MAX_RANGE_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_RANGE_HOURS = MAX_RANGE_MS / (60 * 60 * 1000)
+/** A node that posts every 60 s never needs more than this; it caps a runaway/replayed firmware. */
+const MAX_PACKETS_PER_MINUTE = 30
+const DEVICE_CODE_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/
+
+async function assertDeviceCodeAvailable(
+  db: GenericDb,
+  code: string | null,
+  exceptDeviceId: string | null,
+): Promise<void> {
+  if (code === null) {
+    return
+  }
+  if (!DEVICE_CODE_PATTERN.test(code)) {
+    throw ApiError.make('VALIDATION_FAILED', { field: 'device_code', reason: 'INVALID_FORMAT' })
+  }
+  const rows = await listAll(db, 'devices', [])
+  const clash = rows.find(
+    (row) =>
+      row['device_code'] === code &&
+      row['id'] !== exceptDeviceId &&
+      (row['deleted_at'] === null || row['deleted_at'] === undefined),
+  )
+  if (clash !== undefined) {
+    throw ApiError.make('VALIDATION_FAILED', { field: 'device_code', reason: 'DUPLICATE' })
+  }
+}
+
+function normalizedDeviceCode(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    return null
+  }
+  return raw.trim()
+}
 
 const roleValidator = v.union(
   v.literal('owner'),
@@ -194,7 +244,10 @@ export const createDevice = internalMutation({
       }
       const data = parseWriteBody(deviceConfig as ResourceConfig, args.body, 'create')
       const db = genericDb(ctx)
+      const deviceCode = normalizedDeviceCode(data['device_code'])
+      data['device_code'] = deviceCode
       await requireChamber(db, String(data['chamber_id']))
+      await assertDeviceCodeAvailable(db, deviceCode, null)
       const key = generateDeviceKey()
       const id = newId()
       const nowIso = new Date().toISOString()
@@ -303,6 +356,11 @@ export const patchDevice = internalMutation({
       const auth = await requireOwnerRole(args)
       const patch = parseWriteBody(deviceConfig as ResourceConfig, args.body, 'update')
       const db = genericDb(ctx)
+      if ('device_code' in patch) {
+        const code = normalizedDeviceCode(patch['device_code'])
+        patch['device_code'] = code
+        await assertDeviceCodeAvailable(db, code, args.id)
+      }
       const row = await findRowByAppId(db, 'devices', args.id)
       if (row === null) {
         throw ApiError.make('NOT_FOUND')
@@ -593,7 +651,7 @@ export const chart = internalQuery({
         throw ApiError.make('VALIDATION_FAILED', { field: 'from' })
       }
       if (to - from > MAX_RANGE_MS) {
-        throw ApiError.make('RANGE_TOO_LARGE', { max_hours: 24 })
+        throw ApiError.make('RANGE_TOO_LARGE', { max_hours: MAX_RANGE_HOURS })
       }
       const bucketName = args.bucket ?? '1h'
       if (!(bucketName in CHART_BUCKETS)) {
@@ -738,6 +796,406 @@ export const alerts = internalQuery({
         }
       }
       return { status: 200, body: { data: out }, replayed: false }
+    })
+  },
+})
+
+const NO_THRESHOLDS: ThresholdSet = {
+  temperature: { min: null, max: null },
+  humidity: { min: null, max: null },
+  co2: { min: null, max: null },
+}
+
+/**
+ * `POST /api/sensors/readings` — the ESP32 lane.
+ *
+ * The packet carries the key in its body (firmware-friendly), so this authenticates
+ * with the same `devices.key_hash` + pepper + constant-time compare the header lane
+ * uses. The plaintext key is never stored, and the readable `deviceId` must match the
+ * device row's `device_code` so a stolen key cannot post under another room's name.
+ *
+ * One packet becomes three `sensor_readings` rows (air_temp / humidity / co2), which is
+ * what every chart, alert and sync page already reads. `recordedAt` is optional and
+ * untrusted: absent means server time; more than 10 minutes off is stored as `suspect`.
+ */
+export const ingestPacket = internalMutation({
+  args: {
+    deviceId: v.string(),
+    apiKey: v.string(),
+    temperature: v.number(),
+    humidity: v.number(),
+    co2: v.number(),
+    recordedAt: v.union(v.string(), v.null()),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const db = genericDb(ctx)
+      const device = await authenticateDevice(db, args.apiKey)
+      const expectedCode = typeof device['device_code'] === 'string' ? device['device_code'] : null
+      if (expectedCode !== null && expectedCode !== args.deviceId.trim()) {
+        throw ApiError.make('DEVICE_UNAUTHORIZED', { field: 'deviceId' })
+      }
+      await enforceIngestRateLimit(
+        ctx,
+        sha256Hex(`sensor-packet:${device.id}`),
+        MAX_PACKETS_PER_MINUTE,
+        60_000,
+      )
+
+      const parsed = parseSensorPacket({
+        deviceId: args.deviceId,
+        apiKey: args.apiKey,
+        temperature: args.temperature,
+        humidity: args.humidity,
+        co2: args.co2,
+        recordedAt: args.recordedAt,
+      })
+      if (!parsed.ok) {
+        throw ApiError.make('VALIDATION_FAILED', { field: parsed.field, reason: parsed.reason })
+      }
+
+      const now = new Date()
+      const nowIso = now.toISOString()
+      const batchId = newId()
+      const readings = packetReadings(parsed.packet, now)
+      const cycle = await activeCycleForChamber(db, String(device['chamber_id']))
+      const cycleId = cycle === null ? null : String(cycle['id'])
+      const inserted: string[] = []
+      const duplicates: string[] = []
+
+      for (const reading of readings) {
+        const id = readingId(device.id, reading)
+        const existing = await findRowByAppId(db, 'sensor_readings', id)
+        if (existing !== null) {
+          duplicates.push(reading.metric)
+          continue
+        }
+        const data = completeDoc('sensor_readings', {
+          chamber_id: device['chamber_id'],
+          cycle_id: cycleId,
+          metric: reading.metric,
+          depth_cm: reading.depth_cm,
+          value_milli: reading.value_milli,
+          unit: reading.unit,
+          source: 'device',
+          is_manual_override: false,
+          device_id: device.id,
+          recorded_at: reading.recorded_at,
+          received_at: nowIso,
+          quality: reading.quality,
+          ingest_batch_id: batchId,
+        })
+        await db.insert('sensor_readings', {
+          ...data,
+          id,
+          created_at: nowIso,
+          created_by: device.id,
+        })
+        inserted.push(reading.metric)
+      }
+
+      // A duplicate packet still proves the node is alive, so `last_seen_at` moves either way.
+      const deviceRow = await findRowByAppId(db, 'devices', device.id)
+      if (deviceRow !== null) {
+        const currentRev = typeof deviceRow.doc['rev'] === 'number' ? (deviceRow.doc['rev'] as number) : 1
+        await db.patch('devices', deviceRow.docId, {
+          last_seen_at: nowIso,
+          updated_at: nowIso,
+          updated_by: `device:${device.id}`,
+          rev: currentRev + 1,
+        })
+      }
+
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: `device:${device.id}`,
+        action: 'device_ingest',
+        collection: 'sensor_readings',
+        docId: batchId,
+        changes: {
+          accepted: { from: null, to: inserted.length },
+          duplicates: { from: null, to: duplicates.length },
+        },
+        result: inserted.length === 0 ? 'failed' : 'ok',
+        correlationId: args.correlationId,
+      })
+
+      const first = readings[0]
+      return {
+        status: 200,
+        body: {
+          data: {
+            accepted: inserted.length,
+            duplicates,
+            metrics: inserted,
+            device_id: device.id,
+            device_code: expectedCode,
+            chamber_id: device['chamber_id'],
+            recorded_at: first === undefined ? nowIso : first.recorded_at,
+            quality: first === undefined ? 'suspect' : first.quality,
+          },
+        },
+        replayed: false,
+      }
+    })
+  },
+})
+
+/**
+ * `GET /api/environment/live` — one row per growing room with its newest reading for
+ * each metric, the effective thresholds (room+stage first, legacy phase settings as
+ * fallback), and an ok/warning/no-data verdict. The live screen polls this while the
+ * tab is visible, so a packet that lands is on screen seconds later with no refresh.
+ */
+export const latestEnvironment = internalQuery({
+  args: { userId: v.string(), role: roleValidator },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      requirePermission(authFrom(args), 'telemetry.read')
+      const db = genericDb(ctx)
+      const chambers = await listAll(db, 'greenhouses', [])
+      chambers.sort((a, b) => String(a['created_at']).localeCompare(String(b['created_at'])))
+      const settings = await findById(db, 'settings', 'thresholds')
+      const thresholdsRecord =
+        settings === null ? null : ((settings['thresholds'] as Record<string, unknown> | null | undefined) ?? null)
+      const roomThresholdRows = await listAll(db, 'room_thresholds', [])
+      const out: Array<Record<string, unknown>> = []
+
+      for (const chamber of chambers.slice(0, 200)) {
+        const chamberId = String(chamber['id'])
+        const cycle = await activeCycleForChamber(db, chamberId)
+        const phase = cycle === null ? null : String(cycle['current_phase'])
+        const stage = stageForPhase(phase)
+        const roomRow =
+          stage === null
+            ? undefined
+            : roomThresholdRows.find(
+                (row) => String(row['chamber_id']) === chamberId && String(row['stage']) === stage,
+              )
+        const phaseRow =
+          phase !== null && thresholdsRecord !== null ? thresholdsRecord[phase] : undefined
+        const thresholds: ThresholdSet =
+          (roomRow === undefined ? null : thresholdSetFromRow(roomRow as Record<string, unknown>)) ??
+          (phaseRow === undefined ? null : thresholdSetFromPhase(phaseRow as Record<string, unknown>)) ??
+          NO_THRESHOLDS
+
+        const readings: Record<string, unknown> = {}
+        const statuses: MetricStatus[] = []
+        for (const metric of PACKET_METRICS) {
+          const rows = await listAll(db, 'sensor_readings', [
+            { field: 'chamber_id', op: '==', value: chamberId },
+            { field: 'metric', op: '==', value: metric },
+          ])
+          rows.sort((a, b) => String(b['recorded_at']).localeCompare(String(a['recorded_at'])))
+          const latest = rows[0]
+          if (latest === undefined) {
+            readings[metric] = null
+            continue
+          }
+          const value = typeof latest['value_milli'] === 'number' ? latest['value_milli'] : 0
+          const status = readingStatus(metric, value, thresholds)
+          statuses.push(status)
+          readings[metric] = {
+            value_milli: value,
+            recorded_at: String(latest['recorded_at']),
+            quality: latest['quality'] ?? 'ok',
+            source: latest['source'] ?? 'device',
+            status,
+          }
+        }
+
+        const devices = await listAll(db, 'devices', [
+          { field: 'chamber_id', op: '==', value: chamberId },
+        ])
+        let lastSeen: string | null = null
+        for (const device of devices) {
+          const seen = device['last_seen_at']
+          if (typeof seen === 'string' && (lastSeen === null || seen > lastSeen)) {
+            lastSeen = seen
+          }
+        }
+        const seenMs = lastSeen === null ? Number.NaN : Date.parse(lastSeen)
+        const online = !Number.isNaN(seenMs) && Date.now() - seenMs < 5 * 60 * 1000
+
+        out.push({
+          chamber_id: chamberId,
+          code: chamber['code'] ?? null,
+          name: chamber['name'] ?? chamberId,
+          cycle_id: cycle === null ? null : String(cycle['id']),
+          phase,
+          stage,
+          thresholds,
+          readings,
+          status: roomStatus(statuses),
+          last_seen_at: lastSeen,
+          online,
+          device_count: devices.length,
+        })
+      }
+
+      return { status: 200, body: { data: out }, replayed: false }
+    })
+  },
+})
+
+/** `GET /api/room-thresholds` — the editable rows behind the Live Environment screen. */
+export const listRoomThresholds = internalQuery({
+  args: { userId: v.string(), role: roleValidator },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      requirePermission(authFrom(args), 'telemetry.read')
+      const db = genericDb(ctx)
+      const rows = await listAll(db, 'room_thresholds', [])
+      rows.sort(
+        (a, b) =>
+          String(a['chamber_id']).localeCompare(String(b['chamber_id'])) ||
+          String(a['stage']).localeCompare(String(b['stage'])),
+      )
+      return {
+        status: 200,
+        body: { data: rows.map((row) => withoutSystemFields(row as Record<string, unknown>)) },
+        replayed: false,
+      }
+    })
+  },
+})
+
+/**
+ * `POST /api/room-thresholds` — upsert one (room, stage) row. Owner-only, same gate as
+ * device management. Values are milli-units and every pair is checked for min ≤ max and
+ * for staying inside a physically plausible band, so a typo cannot silence every alert.
+ */
+export const upsertRoomThreshold = internalMutation({
+  args: {
+    userId: v.string(),
+    role: roleValidator,
+    body: v.any(),
+    correlationId: v.string(),
+  },
+  returns: resultValidator(outcomeValidator),
+  handler: async (ctx, args) => {
+    return await guard(async () => {
+      const auth = await requireOwnerRole(args)
+      const body = args.body
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        throw ApiError.make('VALIDATION_FAILED')
+      }
+      const record = body as Record<string, unknown>
+      const chamberId = record['chamber_id']
+      if (typeof chamberId !== 'string' || chamberId === '') {
+        throw ApiError.make('VALIDATION_FAILED', { field: 'chamber_id' })
+      }
+      const stageRaw = record['stage']
+      if (typeof stageRaw !== 'string' || !(GROWTH_STAGES as readonly string[]).includes(stageRaw)) {
+        throw ApiError.make('VALIDATION_FAILED', { field: 'stage' })
+      }
+      const stage = stageRaw as GrowthStage
+      const valueFields = [
+        'temp_min_milli',
+        'temp_max_milli',
+        'humidity_min_milli',
+        'humidity_max_milli',
+        'co2_min_milli',
+        'co2_max_milli',
+      ] as const
+      const parsed: Record<string, number | null> = {}
+      for (const field of valueFields) {
+        const raw = record[field]
+        if (raw === undefined || raw === null) {
+          parsed[field] = null
+          continue
+        }
+        if (typeof raw !== 'number' || !Number.isInteger(raw)) {
+          throw ApiError.make('VALIDATION_FAILED', { field })
+        }
+        parsed[field] = raw
+      }
+      const checkPair = (minKey: string, maxKey: string, band: { min: number; max: number }): void => {
+        const min = parsed[minKey] ?? null
+        const max = parsed[maxKey] ?? null
+        const minLimit = band.min * 1000
+        const maxLimit = band.max * 1000
+        if (min !== null && (min < minLimit || min > maxLimit)) {
+          throw ApiError.make('VALIDATION_FAILED', { field: minKey, reason: 'OUT_OF_RANGE' })
+        }
+        if (max !== null && (max < minLimit || max > maxLimit)) {
+          throw ApiError.make('VALIDATION_FAILED', { field: maxKey, reason: 'OUT_OF_RANGE' })
+        }
+        if (min !== null && max !== null && min > max) {
+          throw ApiError.make('VALIDATION_FAILED', { field: minKey, reason: 'MIN_ABOVE_MAX' })
+        }
+      }
+      checkPair('temp_min_milli', 'temp_max_milli', PACKET_BANDS.air_temp)
+      checkPair('humidity_min_milli', 'humidity_max_milli', PACKET_BANDS.humidity)
+      checkPair('co2_min_milli', 'co2_max_milli', PACKET_BANDS.co2)
+
+      const db = genericDb(ctx)
+      await requireChamber(db, chamberId)
+      const existingRows = await listAll(db, 'room_thresholds', [
+        { field: 'chamber_id', op: '==', value: chamberId },
+        { field: 'stage', op: '==', value: stage },
+      ])
+      const existing = existingRows[0]
+      const nowIso = new Date().toISOString()
+
+      if (existing === undefined) {
+        const doc = {
+          id: newId(),
+          ...parsed,
+          chamber_id: chamberId,
+          stage,
+          created_at: nowIso,
+          created_by: auth.id,
+          updated_at: nowIso,
+          updated_by: auth.id,
+          rev: 1,
+          deleted_at: null,
+        }
+        await db.insert('room_thresholds', doc)
+        await writeAudit(ctx, {
+          at: nowIso,
+          actor: auth.id,
+          action: 'create',
+          collection: 'room_thresholds',
+          docId: String(doc.id),
+          changes: diffChanges(null, doc),
+          correlationId: args.correlationId,
+        })
+        return { status: 201, body: { data: doc }, replayed: false }
+      }
+
+      const currentRev = typeof existing['rev'] === 'number' ? (existing['rev'] as number) : 1
+      const row = await findRowByAppId(db, 'room_thresholds', String(existing['id']))
+      if (row === null) {
+        throw ApiError.make('NOT_FOUND')
+      }
+      await db.patch('room_thresholds', row.docId, {
+        ...parsed,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: currentRev + 1,
+      })
+      const next = {
+        ...withoutSystemFields(row.doc as Record<string, unknown>),
+        ...parsed,
+        updated_at: nowIso,
+        updated_by: auth.id,
+        rev: currentRev + 1,
+      }
+      await writeAudit(ctx, {
+        at: nowIso,
+        actor: auth.id,
+        action: 'update',
+        collection: 'room_thresholds',
+        docId: String(existing['id']),
+        changes: diffChanges(row.doc, next, Object.keys(parsed)),
+        correlationId: args.correlationId,
+      })
+      return { status: 200, body: { data: next }, replayed: false }
     })
   },
 })

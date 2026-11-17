@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { AlertTriangle, BarChart3, Boxes, Home, LogOut, MoreHorizontal, ReceiptText, Recycle, ScanLine, Scissors, Settings, Stethoscope, UserRound, Wallet, Warehouse, X } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Boxes, Home, LogOut, MoreHorizontal, ReceiptText, Recycle, ScanLine, Scissors, Settings, Stethoscope, UserRound, Wallet, Warehouse, X } from 'lucide-react'
 import { COPY } from '@/src/lib/i18n'
 import { ALERTS_POLL_MS } from '@/src/lib/alerts'
 import { fetchEnvAlerts, type SessionUser } from '@/src/hooks/api'
@@ -70,6 +70,12 @@ const MORE_GROUPS: Array<{ label: string; entries: NavEntry[] }> = [
     label: COPY.nav.groupOps,
     entries: [
       {
+        to: '/environment',
+        label: COPY.nav.environment,
+        icon: <Activity size={18} aria-hidden="true" />,
+        permissions: ['telemetry.read'],
+      },
+      {
         to: '/scan',
         label: COPY.nav.scan,
         icon: <ScanLine size={18} aria-hidden="true" />,
@@ -104,6 +110,12 @@ const MORE_GROUPS: Array<{ label: string; entries: NavEntry[] }> = [
   {
     label: COPY.nav.groupAdmin,
     entries: [
+      {
+        to: '/greenhouses',
+        label: COPY.nav.greenhousesManage,
+        icon: <Warehouse size={18} aria-hidden="true" />,
+        permissions: ['masterdata.write'],
+      },
       {
         to: '/users',
         label: COPY.nav.users,

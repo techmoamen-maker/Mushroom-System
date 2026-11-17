@@ -17,3 +17,18 @@ export interface SensorReadingDoc extends AppendOnlyFields {
 }
 
 export type TelemetryQuality = SensorReadingDoc['quality']
+
+/** The grower-facing stages the Live Environment screen sets ranges for. */
+export const GROWTH_STAGES = ['spawn_run', 'casing', 'pinning', 'cropping'] as const
+export type GrowthStage = (typeof GROWTH_STAGES)[number]
+
+export interface RoomThresholdDoc extends StoredFields {
+  chamber_id: string
+  stage: GrowthStage
+  temp_min_milli: number | null
+  temp_max_milli: number | null
+  humidity_min_milli: number | null
+  humidity_max_milli: number | null
+  co2_min_milli: number | null
+  co2_max_milli: number | null
+}

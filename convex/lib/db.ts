@@ -29,7 +29,7 @@ const NULLABLE_DEFAULTS: Partial<Record<CollectionName, readonly string[]>> = {
   users: ['pin_hash', 'last_login_at', 'locked_until'],
   sessions: ['revoked_at'],
   audit_log: ['ip_hash', 'session_id'],
-  devices: ['key_hash', 'last_seen_at', 'firmware'],
+  devices: ['device_code', 'key_hash', 'last_seen_at', 'firmware'],
   greenhouses: [
     'total_area_cm2',
     'shelf_area_cm2',

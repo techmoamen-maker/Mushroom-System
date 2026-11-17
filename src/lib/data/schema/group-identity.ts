@@ -112,6 +112,8 @@ export interface IdempotencyKeyDoc {
 export interface DeviceDoc extends StoredFields {
   chamber_id: string
   name: string
+  /** The readable id the firmware sends as `deviceId` (`room_1`); optional on older rows. */
+  device_code?: string | null
   key_hash: string | null
   is_active: boolean
   last_seen_at: string | null

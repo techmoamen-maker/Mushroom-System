@@ -23,6 +23,9 @@ const ChambersScreen = lazy(() => import('@/src/screens/Chambers').then((m) => (
 const ChamberProfileScreen = lazy(() =>
   import('@/src/screens/ChamberProfile').then((m) => ({ default: m.ChamberProfileScreen })),
 )
+const EnvironmentScreen = lazy(() =>
+  import('@/src/screens/Environment').then((m) => ({ default: m.EnvironmentScreen })),
+)
 const CyclesScreen = lazy(() => import('@/src/screens/Cycles').then((m) => ({ default: m.CyclesScreen })))
 const CycleNewScreen = lazy(() => import('@/src/screens/CycleNew').then((m) => ({ default: m.CycleNewScreen })))
 const CycleProfileScreen = lazy(() =>
@@ -53,6 +56,7 @@ const InvoiceDetailScreen = lazy(() =>
   import('@/src/screens/InvoiceDetail').then((m) => ({ default: m.InvoiceDetailScreen })),
 )
 const CustomersScreen = lazy(() => import('@/src/screens/Customers').then((m) => ({ default: m.CustomersScreen })))
+const GreenhousesScreen = lazy(() => import('@/src/screens/Greenhouses').then((m) => ({ default: m.GreenhousesScreen })))
 const ExpensesScreen = lazy(() => import('@/src/screens/Expenses').then((m) => ({ default: m.ExpensesScreen })))
 const ReportsScreen = lazy(() => import('@/src/screens/Reports').then((m) => ({ default: m.ReportsScreen })))
 const ReportPlScreen = lazy(() => import('@/src/screens/ReportPl').then((m) => ({ default: m.ReportPlScreen })))
@@ -167,6 +171,14 @@ export function App(): React.JSX.Element {
               }
             />
             <Route
+              path="/environment"
+              element={
+                <Guarded permission="telemetry.read">
+                  <EnvironmentScreen />
+                </Guarded>
+              }
+            />
+            <Route
               path="/cycles"
               element={
                 <Guarded permission="cycles.read">
@@ -267,6 +279,14 @@ export function App(): React.JSX.Element {
               element={
                 <Guarded permission={['masterdata.read', 'masterdata.write']}>
                   <CustomersScreen />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/greenhouses"
+              element={
+                <Guarded permission={['masterdata.read', 'masterdata.write']}>
+                  <GreenhousesScreen />
                 </Guarded>
               }
             />

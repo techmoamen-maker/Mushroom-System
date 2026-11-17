@@ -306,6 +306,7 @@ export const deviceConfig: ResourceConfig = {
   fields: {
     chamber_id: idField(),
     name: text(120),
+    device_code: textOrNull(40),
     is_active: bool(),
     firmware: textOrNull(60),
   },

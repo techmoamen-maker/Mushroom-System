@@ -12,8 +12,8 @@ import type { TelemetryBucket, TelemetryBucketKind, TelemetryWindow } from '@/sr
  * server's 24-hour ceiling cannot be bypassed by a screen that forgets to check.
  */
 
-/** `MAX_RANGE_MS` in `api/routes/telemetry.ts` — the same guard, applied before the request. */
-export const MAX_RANGE_MS = 24 * 60 * 60 * 1000
+/** `MAX_RANGE_MS` in `convex/telemetry_ops.ts` — the same guard, applied before the request. */
+export const MAX_RANGE_MS = 7 * 24 * 60 * 60 * 1000
 
 const BUCKET_MS: Record<TelemetryBucketKind, number> = {
   '5m': 5 * 60 * 1000,
@@ -28,14 +28,14 @@ export interface ChartWindow {
   rangeMs: number
 }
 
-/**
- * A week chip is out of v1 (deviation D-12): `GET /chambers/:id/telemetry` rejects
- * any range above 24 h, so offering one would only ever produce an error.
- */
-const WINDOW_24H: ChartWindow = { key: '24h', label: COPY.chamber.window24h, bucket: '15m', rangeMs: MAX_RANGE_MS }
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const WINDOW_7D: ChartWindow = { key: '7d', label: COPY.chamber.window7d, bucket: '1h', rangeMs: 7 * DAY_MS }
+const WINDOW_24H: ChartWindow = { key: '24h', label: COPY.chamber.window24h, bucket: '15m', rangeMs: DAY_MS }
 const WINDOW_6H: ChartWindow = { key: '6h', label: COPY.chamber.window6h, bucket: '5m', rangeMs: 6 * 60 * 60 * 1000 }
 
-export const CHART_WINDOWS: readonly ChartWindow[] = [WINDOW_24H, WINDOW_6H]
+/** Every window fits the server's 7-day ceiling; 1h × 168 stays under its 288-bucket cap. */
+export const CHART_WINDOWS: readonly ChartWindow[] = [WINDOW_7D, WINDOW_24H, WINDOW_6H]
 
 export const DEFAULT_WINDOW_KEY = '24h'
 

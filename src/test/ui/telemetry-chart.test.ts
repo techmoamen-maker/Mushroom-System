@@ -49,14 +49,18 @@ const LIMITS: PhaseThresholds = {
 
 describe('window bounds', () => {
   it('offers only windows the telemetry route accepts, at a bucket count it accepts', () => {
-    expect(CHART_WINDOWS.map((window) => `${window.key}/${window.bucket}`).sort()).toEqual(['24h/15m', '6h/5m'])
+    expect(CHART_WINDOWS.map((window) => `${window.key}/${window.bucket}`).sort()).toEqual([
+      '24h/15m',
+      '6h/5m',
+      '7d/1h',
+    ])
     for (const window of CHART_WINDOWS) {
       expect(window.rangeMs).toBeLessThanOrEqual(MAX_RANGE_MS)
-      // An off-grid clock is the case that matters: `api/routes/telemetry.ts` refuses
-      // `to - from > 24h`, so the emitted span, not the nominal one, has to fit.
+      // An off-grid clock is the case that matters: `convex/telemetry_ops.ts` refuses
+      // `to - from > 7d`, so the emitted span, not the nominal one, has to fit.
       const bounds = windowBounds(window, NOW + 341_000)
       const span = Date.parse(bounds.to) - Date.parse(bounds.from)
-      const bucketMs = window.bucket === '15m' ? 900_000 : 300_000
+      const bucketMs = window.bucket === '15m' ? 900_000 : window.bucket === '1h' ? 3_600_000 : 300_000
       expect(span).toBeLessThanOrEqual(MAX_RANGE_MS)
       expect(Math.ceil(span / bucketMs)).toBeLessThanOrEqual(ROUTE_MAX_BUCKETS)
       expect(chartPoints(window, bounds, windowOf([])).length).toBeLessThanOrEqual(ROUTE_MAX_BUCKETS)
