@@ -31,6 +31,7 @@ jobs:
         id: export
         env:
           CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
+          CONVEX_DEPLOYMENT: dynamic-rabbit-776
         run: |
           stamp=$(date +%Y%m%d-%H%M%S)
           file="backups/prod-${stamp}.zip"
