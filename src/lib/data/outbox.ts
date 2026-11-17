@@ -246,7 +246,15 @@ export async function flushOutbox(
         } else {
           const doc = (response as { data?: Record<string, unknown> } | undefined)?.data
           if (doc !== undefined) {
-            await db.docs.put(toCached(row.collection, { ...doc, id: row.doc_id }))
+            const serverId = String(doc['id'] ?? row.doc_id)
+            if (row.op === 'create' && serverId !== row.doc_id) {
+              // Server may assign a canonical ID (e.g. numericId collections).
+              // Replace the optimistic local-id record with the server record.
+              await db.docs.delete(recordKey(row.collection, row.doc_id))
+              await db.docs.put(toCached(row.collection, { ...doc, id: serverId }))
+            } else {
+              await db.docs.put(toCached(row.collection, { ...doc, id: row.doc_id }))
+            }
           }
         }
         if (row.seq !== undefined) {

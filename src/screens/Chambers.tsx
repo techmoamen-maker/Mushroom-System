@@ -6,6 +6,7 @@ import { chamberBoard, type ChamberRow, type CycleRow } from '@/src/lib/chambers
 import { dedupeCycles } from '@/src/lib/cycleRules'
 import { getRuntime } from '@/src/hooks/runtime'
 import { useCollection } from '@/src/hooks/useRecords'
+import { useSession } from '@/src/hooks/useSession'
 import { useSyncSnapshot } from '@/src/hooks/useSyncState'
 import { Bdi } from '@/src/components/Bdi'
 import { Button } from '@/src/components/primitives/Button'
@@ -23,24 +24,33 @@ const GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'
 export function ChambersScreen(): React.JSX.Element {
   const runtime = getRuntime()
   const snapshot = useSyncSnapshot()
+  const session = useSession()
   const chambers = useCollection<ChamberRow>('greenhouses')
   const cycles = useCollection<CycleRow>('cycles')
   const items = chamberBoard(chambers.rows, dedupeCycles(cycles.rows))
   const loading = chambers.loading || cycles.loading
+  const canManage = session.canAny(['masterdata.write'])
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <ScreenTitle>{COPY.chamber.title}</ScreenTitle>
-        <Button
-          variant="secondary"
-          icon={<RefreshCw size={18} aria-hidden="true" />}
-          onClick={() => {
-            void runtime.refresh()
-          }}
-        >
-          {COPY.common.refresh}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canManage ? (
+            <Link to="/greenhouses">
+              <Button variant="primary">{COPY.chamber.newGreenhouse}</Button>
+            </Link>
+          ) : null}
+          <Button
+            variant="secondary"
+            icon={<RefreshCw size={18} aria-hidden="true" />}
+            onClick={() => {
+              void runtime.refresh()
+            }}
+          >
+            {COPY.common.refresh}
+          </Button>
+        </div>
       </div>
 
       {snapshot.reachable ? null : (
@@ -56,7 +66,16 @@ export function ChambersScreen(): React.JSX.Element {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <EmptyState title={COPY.chamber.empty} />
+        <EmptyState
+          title={COPY.chamber.empty}
+          action={
+            canManage ? (
+              <Link to="/greenhouses">
+                <Button variant="primary">{COPY.chamber.newGreenhouse}</Button>
+              </Link>
+            ) : null
+          }
+        />
       ) : (
         <ul className={GRID}>
           {items.map(({ chamber, state, activeCycle }) => (
