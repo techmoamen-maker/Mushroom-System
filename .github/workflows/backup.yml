@@ -42,6 +42,7 @@ jobs:
         run: |
           stamp=$(date +%Y%m%d-%H%M%S)
           file="backups/prod-${stamp}.zip"
+          mkdir -p backups
           npx convex export --prod --include-file-storage --path "$file"
           echo "file=$file" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c%s "$file")" >> "$GITHUB_OUTPUT"
