@@ -27,10 +27,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Configure Convex CLI auth
+        run: |
+          mkdir -p ~/.convex
+          echo "{\"accessToken\": \"$CONVEX_ACCESS_TOKEN\"}" > ~/.convex/config.json
+          chmod 600 ~/.convex/config.json
+        env:
+          CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
+
       - name: Export production Convex data
         id: export
         env:
-          CONVEX_ACCESS_TOKEN: ${{ secrets.CONVEX_ACCESS_TOKEN }}
           CONVEX_DEPLOYMENT: dynamic-rabbit-776
         run: |
           stamp=$(date +%Y%m%d-%H%M%S)
