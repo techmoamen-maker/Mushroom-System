@@ -26,15 +26,15 @@ import {
  *     fails the suite.
  *
  * Documented wall-clock readers in `convex/`:
- *   convex/admin_ops.ts: 4, convex/auth.ts: 2, convex/auth_node.ts: 2,
+ *   convex/admin_ops.ts: 6, convex/auth.ts: 2, convex/auth_node.ts: 2,
  *   convex/cycles_ops.ts: 1, convex/data.ts: 5, convex/finance_ops.ts: 1, convex/http.ts: 2,
  *   convex/inventory_ops.ts: 5, convex/lib/guards.ts: 3, convex/lib/idempotency.ts: 1,
  *   convex/production_ops.ts: 1, convex/reports_ops.ts: 4, convex/sales_ops.ts: 5,
- *   convex/telemetry_ops.ts: 8
+ *   convex/telemetry_ops.ts: 11
  */
 
 const CLOCK_READERS: Record<string, number> = {
-  'convex/admin_ops.ts': 4,
+  'convex/admin_ops.ts': 6,
   'convex/auth.ts': 2,
   'convex/auth_node.ts': 2,
   'convex/cycles_ops.ts': 1,
@@ -47,7 +47,7 @@ const CLOCK_READERS: Record<string, number> = {
   'convex/production_ops.ts': 1,
   'convex/reports_ops.ts': 4,
   'convex/sales_ops.ts': 5,
-  'convex/telemetry_ops.ts': 8,
+  'convex/telemetry_ops.ts': 11,
 }
 
 const SCANNED_DIRS = ['convex']

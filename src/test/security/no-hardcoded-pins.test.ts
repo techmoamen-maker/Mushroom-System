@@ -34,6 +34,8 @@ const ALLOWED_LITERALS = new Map<string, string>([
   ['9000', 'a weight or amount in piastres'],
   ['9001', 'a fixture id'],
   ['9002', 'a fixture id'],
+  ['1200', 'a CO2 ceiling in ppm for pinning/cropping'],
+  ['3000', 'a CO2 ceiling in ppm for casing'],
   ['2469', 'basis points'],
   ['4173', 'the local e2e server port'],
 ])

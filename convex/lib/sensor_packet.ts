@@ -54,6 +54,14 @@ function finite(value: unknown): value is number {
 }
 
 /**
+ * Unit conversion for physical measurements (not currency): the farm stores telemetry
+ * scaled by 1000, so 24.5 °C becomes 24500 in `sensor_readings`.
+ */
+function toMilli(value: number): number {
+  return Math.round(value * 1000)
+}
+
+/**
  * Validates the JSON body exactly as the firmware sends it. `recordedAt` is optional:
  * the node's clock is not trusted, and an absent timestamp means "when the server
  * received it".
@@ -139,7 +147,7 @@ export function packetReadings(packet: SensorPacket, now: Date): PacketReading[]
   }
   return PACKET_METRICS.map((metric) => ({
     metric,
-    value_milli: Math.round(values[metric] * 1000),
+    value_milli: toMilli(values[metric]),
     unit: METRIC_UNIT[metric],
     recorded_at: new Date(receivedAt).toISOString(),
     quality,

@@ -35,6 +35,7 @@ import type * as lib_index_plan from "../lib/index_plan.js";
 import type * as lib_money from "../lib/money.js";
 import type * as lib_resources from "../lib/resources.js";
 import type * as lib_result from "../lib/result.js";
+import type * as lib_sensor_packet from "../lib/sensor_packet.js";
 import type * as lib_token from "../lib/token.js";
 import type * as lib_validate from "../lib/validate.js";
 import type * as production_ops from "../production_ops.js";
@@ -79,6 +80,7 @@ declare const fullApi: ApiFromModules<{
   "lib/money": typeof lib_money;
   "lib/resources": typeof lib_resources;
   "lib/result": typeof lib_result;
+  "lib/sensor_packet": typeof lib_sensor_packet;
   "lib/token": typeof lib_token;
   "lib/validate": typeof lib_validate;
   production_ops: typeof production_ops;

@@ -246,15 +246,12 @@ export async function flushOutbox(
         } else {
           const doc = (response as { data?: Record<string, unknown> } | undefined)?.data
           if (doc !== undefined) {
-            const serverId = String(doc['id'] ?? row.doc_id)
-            if (row.op === 'create' && serverId !== row.doc_id) {
-              // Server may assign a canonical ID (e.g. numericId collections).
-              // Replace the optimistic local-id record with the server record.
-              await db.docs.delete(recordKey(row.collection, row.doc_id))
-              await db.docs.put(toCached(row.collection, { ...doc, id: serverId }))
-            } else {
-              await db.docs.put(toCached(row.collection, { ...doc, id: row.doc_id }))
-            }
+            // Always keep the id the outbox carried. The outbox stores the server's answer
+            // under the device's own `doc_id`; the delta pull later brings the server-minted
+            // copy under its own id, and the view collapses that twin (see `dedupeCycles`
+            // / `dedupeInvoices`). Deleting the local row here would leave neither copy
+            // until the next pull — the write would vanish from the screen it was typed on.
+            await db.docs.put(toCached(row.collection, { ...doc, id: row.doc_id }))
           }
         }
         if (row.seq !== undefined) {

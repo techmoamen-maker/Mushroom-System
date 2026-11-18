@@ -58,9 +58,10 @@ describe('QA scripts refuse production by default', () => {
         timeout: 10_000,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
-    } catch (err: any) {
+    } catch (err) {
       threw = true
-      stderr = err.stderr ? err.stderr.toString() : ''
+      const stderrPart = (err as { stderr?: Buffer | string }).stderr
+      stderr = stderrPart ? stderrPart.toString() : ''
     }
 
     expect(threw).toBe(true)
