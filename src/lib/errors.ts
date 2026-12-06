@@ -39,14 +39,30 @@ export class ClientError extends Error {
 
 export function fromServerBody(status: number, body: ServerErrorBody): ClientError {
   const error = body.error
+  const message =
+    error?.code === 'NOT_FOUND' && typeof error?.details?.field === 'string'
+      ? notFoundFieldMessage(error.details.field, error.message)
+      : (error?.message ?? 'حصل خطأ غير متوقع، جرّب تاني')
   return new ClientError({
     code: error?.code ?? 'INTERNAL',
-    message: error?.message ?? 'حصل خطأ غير متوقع، جرّب تاني',
+    message,
     status,
     retryable: error?.retryable ?? (status >= 500 || status === 429),
     correlationId: error?.correlation_id ?? null,
     details: error?.details,
   })
+}
+
+/** Arabic label for a NOT_FOUND reference field; falls back to the server message. */
+function notFoundFieldMessage(field: string, serverMessage: string | undefined): string {
+  const labels: Record<string, string> = {
+    cycle_id: 'الدورة المرتبطة مش موجودة',
+    customer_id: 'العميل المرتبط مش موجود',
+    petty_cash_id: 'خزينة النثرية المرتبطة مش موجودة',
+    greenhouse_id: 'البيت المرتبط مش موجود',
+    variety_id: 'الصنف المرتبط مش موجود',
+  }
+  return labels[field] ?? serverMessage ?? 'السجل غير موجود'
 }
 
 export function networkError(cause: unknown): ClientError {

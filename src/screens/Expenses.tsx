@@ -4,7 +4,7 @@ import { COPY } from '@/src/lib/i18n'
 import { formatEgp } from '@/src/lib/money'
 import { formatDate, isoDateToday, moneyEgp } from '@/src/lib/format'
 import type { ChamberRow, CycleRow } from '@/src/lib/chambers'
-import { dedupeCycles, localRecordId } from '@/src/lib/cycleRules'
+import { dedupeCycles, LOCAL_ID_PREFIX, localRecordId } from '@/src/lib/cycleRules'
 import { isLocalId } from '@/src/lib/salesModel'
 import {
   EXPENSE_ALLOCATION_CHOICES,
@@ -89,6 +89,7 @@ export function ExpensesScreen(): React.JSX.Element {
   const canApprove = session.canAny(['expenses.approve'])
 
   const cycleOptions: Option[] = dedupeCycles(cycles.rows)
+    .filter((cycle) => !cycle.id.startsWith(LOCAL_ID_PREFIX))
     .filter((cycle) => cycle.status === 'active' || cycle.status === 'closed')
     .map((cycle) => ({
       value: cycle.id,
@@ -97,7 +98,7 @@ export function ExpensesScreen(): React.JSX.Element {
     }))
 
   const cashOptions: Option[] = pettyCash.rows
-    .filter((account) => account.is_active)
+    .filter((account) => account.is_active && !account.id.startsWith(LOCAL_ID_PREFIX))
     .map((account) => ({ value: account.id, label: account.name }))
 
   const balance = useApiResource(

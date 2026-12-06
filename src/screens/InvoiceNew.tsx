@@ -6,7 +6,7 @@ import { moneyEgp } from '@/src/lib/format'
 import { isoDateToday } from '@/src/lib/format'
 import { GRADES, type Grade } from '@/src/lib/data/schema/conventions'
 import type { ChamberRow, CycleRow } from '@/src/lib/chambers'
-import { dedupeCycles, localRecordId } from '@/src/lib/cycleRules'
+import { dedupeCycles, LOCAL_ID_PREFIX, localRecordId } from '@/src/lib/cycleRules'
 import {
   INVOICE_MAX_LINES,
   customerBalance,
@@ -174,7 +174,7 @@ export function InvoiceNewScreen(): React.JSX.Element {
   const [lineErrors, setLineErrors] = useState<Array<Partial<Record<InvoiceLineError, string>>>>([])
   const keyCount = useRef(1)
 
-  const activeCustomers = useMemo(() => customers.rows.filter((customer) => customer.is_active), [customers.rows])
+  const activeCustomers = useMemo(() => customers.rows.filter((customer) => customer.is_active && !customer.id.startsWith(LOCAL_ID_PREFIX)), [customers.rows])
   const pickedCustomer = activeCustomers.find((customer) => customer.id === customerId) ?? null
 
   const draftTotalPiastres = useMemo(() => {
@@ -206,6 +206,7 @@ export function InvoiceNewScreen(): React.JSX.Element {
   const cycleOptions: Option[] = useMemo(
     () =>
       dedupeCycles(cycles.rows)
+        .filter((cycle) => !cycle.id.startsWith(LOCAL_ID_PREFIX))
         .filter((cycle) => cycle.status === 'active' || cycle.status === 'closed')
         .map((cycle) => ({
           value: cycle.id,

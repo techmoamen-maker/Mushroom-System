@@ -1,4 +1,5 @@
 import { ClientError, isPermanentFailure } from '../errors'
+import { LOCAL_ID_PREFIX } from '../cycleRules'
 import {
   recordKey,
   readRecord,
@@ -89,7 +90,77 @@ export interface EnqueueInput {
  * The optimistic cache also preserves the cached `rev` on update/create, so a
  * later delete enqueued with no `ifMatch` still carries the server revision.
  */
+/** References that must point at a record the server already has, not a device-local row. */
+const LOCAL_REFERENCE_FIELDS: Record<string, readonly string[]> = {
+  expenses: ['cycle_id', 'petty_cash_id'],
+  invoices: ['customer_id'],
+}
+
+function isLocalId(value: unknown): value is string {
+  return typeof value === 'string' && value.startsWith(LOCAL_ID_PREFIX)
+}
+
+function findLocalReferences(collection: string, payload: Record<string, unknown>): string[] {
+  const found: string[] = []
+  for (const field of LOCAL_REFERENCE_FIELDS[collection] ?? []) {
+    if (isLocalId(payload[field])) found.push(field)
+  }
+  if (collection === 'invoices' && Array.isArray(payload['lines'])) {
+    for (const line of payload['lines'] as unknown[]) {
+      if (typeof line === 'object' && line !== null && isLocalId((line as Record<string, unknown>)['cycle_id'])) {
+        found.push('lines[].cycle_id')
+        break
+      }
+    }
+  }
+  return found
+}
+
+/** A create must not reference a device-local row the server has never seen. */
+function assertNoLocalReferences(collection: string, payload: Record<string, unknown>): void {
+  const local = findLocalReferences(collection, payload)
+  if (local.length > 0) {
+    throw new ClientError({
+      code: 'VALIDATION_FAILED',
+      message: `السجل المرتبط لسه ما اترفعش للسيرفر (${local.join(', ')}). استنى المزامنة وحاول تاني.`,
+      status: 400,
+      retryable: false,
+      details: { local_references: local },
+    })
+  }
+}
+
+function rewriteReferences(value: unknown, from: string, to: string): unknown {
+  if (typeof value === 'string') return value === from ? to : value
+  if (Array.isArray(value)) return value.map((item) => rewriteReferences(item, from, to))
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = rewriteReferences(v, from, to)
+    return out
+  }
+  return value
+}
+
+/** After a create flushes, rewrite every cached reference to the local id to the server id. */
+async function reconcileLocalId(db: MushroomDb, localId: string, serverId: string): Promise<void> {
+  const cached = await db.docs.toArray()
+  for (const row of cached) {
+    const next = rewriteReferences(row.data, localId, serverId) as Record<string, unknown>
+    if (JSON.stringify(next) !== JSON.stringify(row.data)) await db.docs.put({ ...row, data: next })
+  }
+  const pending = await db.outbox.where('state').equals('pending').toArray()
+  for (const row of pending) {
+    const payload = rewriteReferences(row.payload, localId, serverId) as Record<string, unknown>
+    const baseDoc =
+      row.base_doc === null ? null : (rewriteReferences(row.base_doc, localId, serverId) as Record<string, unknown>)
+    if (JSON.stringify(payload) !== JSON.stringify(row.payload) || JSON.stringify(baseDoc) !== JSON.stringify(row.base_doc)) {
+      await db.outbox.put({ ...row, payload, base_doc: baseDoc })
+    }
+  }
+}
+
 export async function enqueueWrite(db: MushroomDb, input: EnqueueInput): Promise<OutboxRow> {
+  if (input.op === 'create') assertNoLocalReferences(input.collection, input.payload ?? {})
   const key = recordKey(input.collection, input.docId)
   const base = await readRecord(db, input.collection, input.docId)
   const baseRev = typeof base?.['rev'] === 'number' ? (base['rev'] as number) : null
@@ -237,6 +308,7 @@ export async function flushOutbox(
     }
     try {
       const response = await sendRow(client, row)
+      let createdServerId: string | null = null
       await db.transaction('rw', db.docs, db.outbox, async () => {
         if (row.op === 'delete') {
           const existing = await db.docs.get(recordKey(row.collection, row.doc_id))
@@ -252,10 +324,19 @@ export async function flushOutbox(
             // / `dedupeInvoices`). Deleting the local row here would leave neither copy
             // until the next pull — the write would vanish from the screen it was typed on.
             await db.docs.put(toCached(row.collection, { ...doc, id: row.doc_id }))
+            if (row.op === 'create') {
+              const serverId = doc['id']
+              if ((typeof serverId === 'string' || typeof serverId === 'number') && String(serverId) !== '' && String(serverId) !== row.doc_id) {
+                createdServerId = String(serverId)
+              }
+            }
           }
         }
         if (row.seq !== undefined) {
           await db.outbox.delete(row.seq)
+        }
+        if (createdServerId !== null) {
+          await reconcileLocalId(db, row.doc_id, createdServerId)
         }
       })
       sent += 1
