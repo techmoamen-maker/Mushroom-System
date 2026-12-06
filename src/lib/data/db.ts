@@ -27,7 +27,7 @@ export interface OutboxRow {
   base_doc: Record<string, unknown> | null
   attempts: number
   next_retry_at: number
-  state: 'pending' | 'failed'
+  state: 'pending' | 'failed' | 'discarded'
   error_code: string | null
   error_message: string | null
 }

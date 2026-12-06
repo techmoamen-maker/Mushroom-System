@@ -9,7 +9,7 @@ import {
   tokenExpiry,
   type AuthContext,
 } from '../lib/auth'
-import { LOCKOUT_MS, MAX_LOGIN_ATTEMPTS, type ServerContext } from '../lib/context'
+import { DEVICE_SESSION_TTL_MS, LOCKOUT_MS, MAX_LOGIN_ATTEMPTS, type ServerContext } from '../lib/context'
 import { ApiError, sendData } from '../lib/errors'
 import { asyncRoute } from '../lib/http'
 import { hashPin, verifyPinHash } from '../lib/pin'
@@ -22,6 +22,7 @@ import type { UserDoc, AuthAttemptResult } from '../../src/lib/data/schema/group
 const loginSchema = z.object({
   user_id: idStringSchema,
   pin: pinCodeSchema,
+  device: z.boolean().optional(),
 })
 
 const pinChangeSchema = z.object({
@@ -194,7 +195,7 @@ export function authRoute(ctx: ServerContext): Router {
       }
 
       const sessionId = randomUUID()
-      const expiresAt = tokenExpiry(now).toISOString()
+      const expiresAt = tokenExpiry(now, parsed.data.device === true ? DEVICE_SESSION_TTL_MS : undefined).toISOString()
       const sessionData = {
         user_id: userId,
         issued_at: nowIso,

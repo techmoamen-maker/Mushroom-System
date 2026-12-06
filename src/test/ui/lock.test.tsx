@@ -9,8 +9,9 @@ import { errorResponse, installRuntime, MockServer, teardownRuntime } from './mo
 
 /**
  * PLAN §4.1: the PIN is verified by the server on every open, four digits only,
- * submit blocked until a user and four digits exist, and offline means "no
- * unlock" — never a local PIN hash and never a fake success.
+ * submit blocked until a user and four digits exist, and a device with no stored
+ * session cannot unlock offline (`src/test/ui/offline-unlock.test.tsx` covers the
+ * stored-session path) — never a fake success.
  *
  * FE-3: the users are role cards (managers row one, then supervisor/operator)
  * and the fourth keypad press submits automatically — Enter is only a fallback.

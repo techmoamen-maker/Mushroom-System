@@ -175,6 +175,6 @@ export function authenticationMiddleware(
   }
 }
 
-export function tokenExpiry(now: Date): Date {
-  return new Date(now.getTime() + SESSION_TTL_MS)
+export function tokenExpiry(now: Date, ttlMs: number = SESSION_TTL_MS): Date {
+  return new Date(now.getTime() + ttlMs)
 }

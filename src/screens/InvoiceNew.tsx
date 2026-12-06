@@ -24,6 +24,7 @@ import {
 } from '@/src/lib/salesModel'
 import { parseNumberField } from '@/src/components/primitives/NumberField'
 import { postInvoice } from '@/src/hooks/api'
+import { assertNoLocalReferences } from '@/src/lib/data/outbox'
 import { useCollection } from '@/src/hooks/useRecords'
 import { useSyncSnapshot } from '@/src/hooks/useSyncState'
 import { useAction, useWrite } from '@/src/hooks/useWrites'
@@ -280,7 +281,11 @@ export function InvoiceNewScreen(): React.JSX.Element {
 
     const online = snapshot.reachable && navigator.onLine
     if (online) {
-      const invoice = await action.run((api) => postInvoice(api, payload), {
+      const invoice = await action.run((api) => {
+        // The direct POST is the other create path: the same guard as the outbox applies here.
+        assertNoLocalReferences('invoices', payload)
+        return postInvoice(api, payload)
+      }, {
         needsConnection: COPY.sales.queued,
         collection: 'invoices',
         guards: { CREDIT_LIMIT_EXCEEDED: COPY.sales.creditBlock },

@@ -76,8 +76,8 @@ function isTokenPayload(value: unknown): value is TokenPayload {
   )
 }
 
-export function tokenExpiry(nowMs: number): number {
-  return nowMs + SESSION_TTL_MS
+export function tokenExpiry(nowMs: number, ttlMs: number = SESSION_TTL_MS): number {
+  return nowMs + ttlMs
 }
 
 export function buildSessionToken(input: {

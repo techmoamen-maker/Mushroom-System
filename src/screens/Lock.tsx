@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { COPY } from '@/src/lib/i18n'
 import { cssColor } from '@/src/lib/format'
 import { roleLabel } from '@/src/lib/adminModel'
 import { ClientError, NETWORK_ERROR_CODE } from '@/src/lib/errors'
+import { isDeviceSessionExpired } from '@/src/lib/data/deviceSession'
 import { fetchLockUsers } from '@/src/hooks/api'
 import type { LockUser } from '@/src/hooks/api'
 import { useApiResource } from '@/src/hooks/useApiResource'
@@ -15,9 +16,10 @@ import { EmptyLink } from '@/src/components/primitives/EmptyState'
 import { Skeleton } from '@/src/components/primitives/Surface'
 
 /**
- * `/lock` — PLAN §4.1. The PIN is verified on the server on every open: there is
- * no local hash, no cached PIN, and no offline unlock path. The submit button is
- * disabled while the network is down, because "offline login" would be a fiction.
+ * `/lock` — PLAN §4.1. With a connection the PIN is verified on the server, which stays the
+ * authority. With no connection and a stored device session, the PIN is checked locally against
+ * the scrypt hash saved at the last online login, with the server's attempt limit and lockout.
+ * An expired device session never opens offline: it asks for one connection instead.
  *
  * FE-3 redesign: the users render as a two-column grid of equal role cards —
  * the two general-management cards on row one, then the supervisor and the
@@ -81,7 +83,7 @@ function RoleCard({
         <span
           aria-hidden="true"
           className="flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-          style={{ backgroundColor: cssColor(user.color) }}
+          style={{ backgroundColor: user.color === '' ? 'var(--color-brand-500)' : cssColor(user.color) }}
         >
           {initialsOf(user.name)}
         </span>
@@ -106,20 +108,35 @@ export function LockScreen(): React.JSX.Element {
   const [pin, setPin] = useState('')
   const [checking, setChecking] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [expired, setExpired] = useState(false)
   const [errorSeq, setErrorSeq] = useState(0)
 
   const noConnection =
     snapshot.lastErrorCode === NETWORK_ERROR_CODE ||
     (typeof navigator !== 'undefined' && navigator.onLine === false)
 
+  /** A stored device session is what makes an offline open possible; without one the PIN needs the server. */
+  const device = session.device
+  const offlineBlocked = noConnection && device === null
+  const storedExpired = device !== null && isDeviceSessionExpired(device)
+
   /**
    * Managers first (row one of the FE-3 grid), everything else after, each group
    * stable in server order — the seed's عين/محمود then the two operational roles.
+   * With no network the list cannot load, so the stored session supplies its own card.
    */
   const cards = useMemo(() => {
-    const list = [...(users.data ?? [])]
+    const list: LockUser[] = [...(users.data ?? [])]
+    if (list.length === 0 && device !== null) {
+      list.push({ id: device.user.id, name: device.user.name, color: '', role: device.user.role })
+    }
     return list.sort((a, b) => roleRank(a.role) - roleRank(b.role))
-  }, [users.data])
+  }, [users.data, device])
+
+  // A cold start with no network picks the stored user, since there is nothing to choose from.
+  useEffect(() => {
+    if (userId === null && noConnection && device !== null) setUserId(device.user.id)
+  }, [userId, noConnection, device])
 
   const submitGuard = useRef(false)
   /**
@@ -138,24 +155,31 @@ export function LockScreen(): React.JSX.Element {
         userId === null ||
         value.length !== PIN_LENGTH ||
         submitGuard.current ||
-        noConnection ||
+        offlineBlocked ||
         lastAttempt.current === value
       ) {
+        return
+      }
+      if (noConnection && storedExpired) {
+        setMessage(COPY.lock.deviceExpired)
+        setExpired(true)
         return
       }
       lastAttempt.current = value
       submitGuard.current = true
       setChecking(true)
       setMessage(null)
+      setExpired(false)
       try {
         const { mustChangePin } = await session.login(userId, value)
         const state = location.state as { from?: string } | null
         navigate(mustChangePin ? '/change-pin' : (state?.from ?? '/'), { replace: true })
       } catch (caught: unknown) {
         const error = caught instanceof ClientError ? caught : null
-        if (error === null || error.code === NETWORK_ERROR_CODE) {
+        if (error === null || error.code === NETWORK_ERROR_CODE || error.code === 'AUTH_EXPIRED') {
           lastAttempt.current = null
         }
+        setExpired(error?.code === 'AUTH_EXPIRED')
         setMessage(error === null ? COPY.states.errorGeneric : lockMessage(error))
         setErrorSeq((seq) => seq + 1)
         // The digits the user typed stay; only a wrong PIN clears nothing (PLAN §4.1).
@@ -164,7 +188,7 @@ export function LockScreen(): React.JSX.Element {
         submitGuard.current = false
       }
     },
-    [userId, noConnection, session, location.state, navigate],
+    [userId, offlineBlocked, noConnection, storedExpired, session, location.state, navigate],
   )
 
   const submit = useCallback((): void => {
@@ -176,17 +200,19 @@ export function LockScreen(): React.JSX.Element {
       return
     }
     setMessage(null)
+    setExpired(false)
     lastAttempt.current = null
     const next = `${pin}${digit}`
     setPin(next)
     // FE-3: the fourth digit submits on its own — Enter is only a fallback.
-    if (next.length === PIN_LENGTH && noConnection === false) {
+    if (next.length === PIN_LENGTH && !offlineBlocked) {
       void runLogin(next)
     }
   }
 
   const wipe = (): void => {
     setMessage(null)
+    setExpired(false)
     lastAttempt.current = null
     setPin('')
   }
@@ -230,9 +256,9 @@ export function LockScreen(): React.JSX.Element {
               <Skeleton key={index} className="h-[var(--size-role-card)] rounded-[var(--radius-card)]" />
             ))}
           </div>
-        ) : users.status === 'empty' ? (
+        ) : users.status === 'empty' && cards.length === 0 ? (
           <EmptyLink title={COPY.lock.noUsers} label={COPY.common.refresh} onAction={users.reload} />
-        ) : users.status === 'error' || users.status === 'offline' ? (
+        ) : (users.status === 'error' || users.status === 'offline') && cards.length === 0 ? (
           <EmptyLink
             title={users.error === null ? COPY.lock.noUsers : lockMessage(users.error)}
             label={COPY.common.refresh}
@@ -249,6 +275,7 @@ export function LockScreen(): React.JSX.Element {
                   setUserId(user.id)
                   lastAttempt.current = null
                   setMessage(null)
+                  setExpired(false)
                 }}
               />
             ))}
@@ -279,12 +306,25 @@ export function LockScreen(): React.JSX.Element {
         </div>
 
         <div aria-live="assertive" className="mb-3 min-h-6 text-center text-sm font-semibold text-danger-strong">
-          {message === null ? null : message}
+          {message ?? (noConnection && storedExpired ? COPY.lock.deviceExpired : null)}
         </div>
+
+        {expired || (noConnection && storedExpired) ? (
+          <Button
+            size="key"
+            className="mb-3 w-full"
+            onClick={() => {
+              lastAttempt.current = null
+              void runLogin(pin)
+            }}
+          >
+            {COPY.lock.retry}
+          </Button>
+        ) : null}
 
         {noConnection ? (
           <p role="status" className="mb-3 rounded-[var(--radius-field)] bg-warning-soft px-3 py-2 text-center text-sm font-semibold text-warning-strong">
-            {COPY.lock.offline}
+            {device === null ? COPY.lock.offline : COPY.lock.localVerifyNote}
           </p>
         ) : null}
 
@@ -321,13 +361,13 @@ export function LockScreen(): React.JSX.Element {
             onClick={submit}
             loading={checking}
             aria-busy={checking}
-            disabled={userId === null || pin.length !== PIN_LENGTH || noConnection || session.status === 'ready'}
+            disabled={userId === null || pin.length !== PIN_LENGTH || offlineBlocked || session.status === 'ready'}
           >
             {COPY.lock.enter}
           </Button>
         </div>
 
-        <p className="mt-3 text-center text-xs text-ink-3">{COPY.lock.serverVerifyNote}</p>
+        {noConnection ? null : <p className="mt-3 text-center text-xs text-ink-3">{COPY.lock.serverVerifyNote}</p>}
         {pin.length === 0 ? <p className="mt-1 text-center text-xs text-ink-3">{COPY.lock.needPin}</p> : null}
       </section>
     </main>

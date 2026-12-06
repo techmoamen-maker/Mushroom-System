@@ -1,6 +1,6 @@
 import { ApiClient } from '@/src/lib/data/api-client'
-import { createDb, readRecord, type MushroomDb, type OutboxOp } from '@/src/lib/data/db'
-import { discardFailed, enqueueWrite, flushOutbox, hasPendingWrite } from '@/src/lib/data/outbox'
+import { createDb, getMeta, readRecord, setMeta, type MushroomDb, type OutboxOp } from '@/src/lib/data/db'
+import { discardFailed, discardStuckLocalRows, enqueueWrite, flushOutbox, hasPendingWrite } from '@/src/lib/data/outbox'
 import { pullCollection, syncAll, SYNC_COLLECTIONS } from '@/src/lib/data/sync'
 import { ClientError, NETWORK_ERROR_CODE } from '@/src/lib/errors'
 import { COPY } from '@/src/lib/i18n'
@@ -92,6 +92,9 @@ const PULL_INTERVAL_MS = 60_000
  * pins the rule itself with a controlled clock).
  */
 const TOAST_TTL_MS = 4_000
+
+/** Marks the one-time cleanup of failed rows whose payload points at an id that was never created. */
+const STUCK_LOCAL_MIGRATION_KEY = 'outbox_stuck_local_v1'
 
 function newId(): string {
   const cryptoApi = globalThis.crypto
@@ -400,6 +403,17 @@ export class Runtime {
     })
   }
 
+  /** One-time on app start: park failed rows that reference a local-* id the server never got. */
+  private async discardStuckLocalRows(): Promise<void> {
+    if ((await getMeta(this.db, STUCK_LOCAL_MIGRATION_KEY)) !== null) {
+      return
+    }
+    const count = await discardStuckLocalRows(this.db)
+    await setMeta(this.db, STUCK_LOCAL_MIGRATION_KEY, new Date(this.now()).toISOString())
+    console.info(`[outbox] discarded ${count} stuck local-* rows`)
+    await this.countRows()
+  }
+
   /** Start the app loop: flush while pending, pull while visible. */
   start(): () => void {
     const onOnline = (): void => {
@@ -430,6 +444,7 @@ export class Runtime {
       }
     }, this.pullIntervalMs)
 
+    void this.discardStuckLocalRows()
     void this.countRows()
     void this.refresh({ silent: true })
 

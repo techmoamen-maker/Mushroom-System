@@ -122,7 +122,11 @@ export class ApiClient {
     return this.parse<T>(res)
   }
 
-  async login(userId: string, pin: string): Promise<{
+  async login(
+    userId: string,
+    pin: string,
+    options: { device?: boolean } = {},
+  ): Promise<{
     token: string
     expires_at: string
     must_change_pin?: boolean
@@ -132,7 +136,7 @@ export class ApiClient {
       token: string
       expires_at: string
       user: { id: string; name: string; role: string; permissions: string[]; pin_changed?: boolean }
-    }>>('/auth/login', { user_id: userId, pin })
+    }>>('/auth/login', { user_id: userId, pin, ...(options.device === true ? { device: true } : {}) })
     this.token = body.data.token
     return body.data
   }

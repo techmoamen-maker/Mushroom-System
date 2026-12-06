@@ -117,7 +117,7 @@ function findLocalReferences(collection: string, payload: Record<string, unknown
 }
 
 /** A create must not reference a device-local row the server has never seen. */
-function assertNoLocalReferences(collection: string, payload: Record<string, unknown>): void {
+export function assertNoLocalReferences(collection: string, payload: Record<string, unknown>): void {
   const local = findLocalReferences(collection, payload)
   if (local.length > 0) {
     throw new ClientError({
@@ -348,16 +348,17 @@ export async function flushOutbox(
         retryable: true,
         details: { cause: err instanceof Error ? err.message : String(err) },
       })
+      const current = row.seq === undefined ? row : ((await db.outbox.get(row.seq)) ?? row)
       if (isPermanentFailure(clientError)) {
-        await rollbackRow(db, row)
+        await rollbackRow(db, current)
         const failed: OutboxRow = {
-          ...row,
+          ...current,
           state: 'failed',
-          attempts: row.attempts + 1,
+          attempts: current.attempts + 1,
           error_code: clientError.code,
           error_message: clientError.message,
         }
-        if (row.seq !== undefined) {
+        if (current.seq !== undefined) {
           await db.outbox.put(failed)
         }
         return {
@@ -371,33 +372,33 @@ export async function flushOutbox(
             status: clientError.status,
             retryable: false,
             correlationId: clientError.correlationId,
-            details: { local: row.base_doc ?? null, ...(clientError.details ?? {}) },
+            details: { local: current.base_doc ?? null, ...(clientError.details ?? {}) },
           }),
         }
       }
-      const attempts = row.attempts + 1
+      const attempts = current.attempts + 1
       if (attempts >= MAX_ATTEMPTS) {
-        await rollbackRow(db, row)
+        await rollbackRow(db, current)
         const dead: OutboxRow = {
-          ...row,
+          ...current,
           state: 'failed',
           attempts,
           error_code: clientError.code,
           error_message: clientError.message,
         }
-        if (row.seq !== undefined) {
+        if (current.seq !== undefined) {
           await db.outbox.put(dead)
         }
         return { sent, stopped: true, row: dead, error: clientError }
       }
       const retried: OutboxRow = {
-        ...row,
+        ...current,
         attempts,
         next_retry_at: now() + backoffMs(attempts),
         error_code: clientError.code,
         error_message: clientError.message,
       }
-      if (row.seq !== undefined) {
+      if (current.seq !== undefined) {
         await db.outbox.put(retried)
       }
       return { sent, stopped: true, row: retried, error: clientError }
@@ -446,6 +447,21 @@ export async function hasPendingWrite(
 
 export async function discardFailed(db: MushroomDb, seq: number): Promise<void> {
   await db.outbox.delete(seq)
+}
+
+/**
+ * One-time cleanup for rows queued by a build before the local-reference guard: they can never
+ * succeed, so they stop appearing in the failed list. No other row is touched.
+ */
+export async function discardStuckLocalRows(db: MushroomDb): Promise<number> {
+  const failed = await db.outbox.where('state').equals('failed').toArray()
+  const stuck = failed.filter((row) => {
+    if (findLocalReferences(row.collection, row.payload ?? {}).length > 0) return true
+    return row.base_doc !== null && findLocalReferences(row.collection, row.base_doc).length > 0
+  })
+  if (stuck.length === 0) return 0
+  await db.outbox.bulkPut(stuck.map((row) => ({ ...row, state: 'discarded' as const })))
+  return stuck.length
 }
 
 export { upsertRecords }

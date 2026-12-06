@@ -147,6 +147,8 @@ export const CYCLE_PHASES = [
 ] as const
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+/** A trusted device may stay signed in for a month so the app opens with no network. */
+export const DEVICE_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 export const MAX_LOGIN_ATTEMPTS = 5
 export const LOCKOUT_MS = 15 * 60 * 1000
 export const LOGIN_RATE_WINDOW_MS = 60 * 1000

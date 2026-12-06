@@ -161,6 +161,14 @@ describe('P2 auth — lock-screen and login', () => {
     )
   })
 
+  it('grants a 30-day session only when the client asks for a device session', async () => {
+    const device = await json<LoginBody>(await login('1', devPinFor('1'), { device: true }))
+    expect(Date.parse(device.data.expires_at) - clock.getTime()).toBe(30 * 24 * 60 * 60 * 1000)
+
+    const normal = await json<LoginBody>(await login('1', devPinFor('1')))
+    expect(Date.parse(normal.data.expires_at) - clock.getTime()).toBe(12 * 60 * 60 * 1000)
+  })
+
   it('writes exactly one login audit row and one success attempt', async () => {
     const res = await login('1', devPinFor('1'))
     expect(res.status).toBe(200)

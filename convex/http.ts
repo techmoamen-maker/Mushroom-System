@@ -273,6 +273,7 @@ http.route({
           ipHash,
           uaHash,
           correlationId: correlation,
+          device: body['device'] === true,
         })
         if (!result.ok) {
           return { error: result.error as SerializedError }

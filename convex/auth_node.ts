@@ -6,6 +6,7 @@ import { internal } from './_generated/api'
 import { internalAction } from './_generated/server'
 import { sha256Hex } from './lib/crypto'
 import { buildSessionToken, tokenExpiry } from './lib/token'
+import { DEVICE_SESSION_TTL_MS } from './lib/constants'
 import { isPinCode, isTrivialPin } from './lib/validate'
 
 const PIN_SALT_BYTES = 16
@@ -119,6 +120,8 @@ export const login = internalAction({
     ipHash: v.string(),
     uaHash: v.string(),
     correlationId: v.string(),
+    /** True when the client wants the long device session used for offline opens. */
+    device: v.optional(v.boolean()),
   },
   returns: loginResultValidator,
   handler: async (ctx, args): Promise<LoginOutcome> => {
@@ -192,7 +195,7 @@ export const login = internalAction({
 
     const nowMs = Date.parse(at)
     const sessionId = randomUUID()
-    const expiresAt = new Date(tokenExpiry(nowMs)).toISOString()
+    const expiresAt = new Date(tokenExpiry(nowMs, args.device === true ? DEVICE_SESSION_TTL_MS : undefined)).toISOString()
     const completed: { ok: true; value: { user: PublicUser; expiresAt: string } } | { ok: false; error: SerializedErr } =
       await ctx.runMutation(internal.auth.completeLogin, {
         userId: args.userId,
